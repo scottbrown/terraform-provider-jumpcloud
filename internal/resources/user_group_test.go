@@ -139,3 +139,54 @@ func TestUserGroupResource_ModelConversion(t *testing.T) {
 		}
 	})
 }
+
+func TestUserGroupResource_Lifecycle(t *testing.T) {
+	h := newHarness[UserGroupResourceModel](t, NewUserGroupResource())
+
+	state := h.create(UserGroupResourceModel{
+		Name:             types.StringValue("engineers"),
+		Description:      types.StringValue("Engineering"),
+		MembershipMethod: types.StringValue("STATIC"),
+	})
+	created := h.decode(state)
+	if created.ID.ValueString() == "" {
+		t.Fatal("expected an ID after create")
+	}
+
+	state = h.read(state)
+	if got := h.decode(state).Name.ValueString(); got != "engineers" {
+		t.Errorf("expected name 'engineers' after read, got %q", got)
+	}
+
+	state = h.update(state, UserGroupResourceModel{
+		Name:             types.StringValue("engineering"),
+		Description:      types.StringValue("Engineering team"),
+		MembershipMethod: types.StringValue("STATIC"),
+	})
+	if got := h.fake.Get("/usergroups", created.ID.ValueString())["name"]; got != "engineering" {
+		t.Errorf("expected upstream name 'engineering', got %v", got)
+	}
+
+	imported := h.decode(h.importState(created.ID.ValueString()))
+	if imported.Description.ValueString() != "Engineering team" {
+		t.Errorf("expected imported description 'Engineering team', got %q", imported.Description.ValueString())
+	}
+
+	h.delete(state)
+	h.requireRemovedAfterDelete(state)
+}
+
+func TestUserGroupResource_APIErrors(t *testing.T) {
+	h := newHarness[UserGroupResourceModel](t, NewUserGroupResource())
+	state := h.create(UserGroupResourceModel{Name: types.StringValue("g")})
+
+	h.fake.Fail("", "/usergroups", 500)
+	requireErrorDiag(t, "create", h.createDiags(UserGroupResourceModel{Name: types.StringValue("g2")}))
+	_, diags := h.readDiags(state)
+	requireErrorDiag(t, "read", diags)
+	_, diags = h.updateDiags(state, UserGroupResourceModel{Name: types.StringValue("g3")})
+	requireErrorDiag(t, "update", diags)
+	requireErrorDiag(t, "delete", h.deleteDiags(state))
+	_, diags = h.importDiags("missing")
+	requireErrorDiag(t, "import", diags)
+}

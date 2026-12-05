@@ -165,3 +165,48 @@ func TestRoleResource_ModelToAPI(t *testing.T) {
 		t.Errorf("expected scope type 'all', got %q", role.Scope.Type)
 	}
 }
+
+func TestRoleResource_Lifecycle(t *testing.T) {
+	h := newHarness[RoleResourceModel](t, NewRoleResource())
+	permType := types.ObjectType{AttrTypes: rolePermissionAttrTypes()}
+	perm := func(resourceType, action string) attr.Value {
+		v, _ := types.ObjectValue(rolePermissionAttrTypes(), map[string]attr.Value{
+			"resource_type": types.StringValue(resourceType),
+			"action":        types.StringValue(action),
+		})
+		return v
+	}
+	scope, _ := types.ObjectValue(roleScopeAttrTypes(), map[string]attr.Value{
+		"type": types.StringValue("all"),
+		"id":   types.StringNull(),
+	})
+	perms, _ := types.ListValue(permType, []attr.Value{perm("users", "readonly")})
+
+	state := h.create(RoleResourceModel{
+		Name:        types.StringValue("Auditor"),
+		Description: types.StringValue("Read-only auditor"),
+		Permissions: perms,
+		Scope:       scope,
+	})
+	id := h.decode(state).ID.ValueString()
+
+	state = h.read(state)
+	if got := len(h.decode(state).Permissions.Elements()); got != 1 {
+		t.Errorf("expected 1 permission after read, got %d", got)
+	}
+
+	perms, _ = types.ListValue(permType, []attr.Value{perm("users", "readonly"), perm("systems", "manage")})
+	state = h.update(state, RoleResourceModel{
+		Name:        types.StringValue("Auditor"),
+		Description: types.StringValue("Read-only auditor"),
+		Permissions: perms,
+		Scope:       scope,
+	})
+
+	if got := len(h.decode(h.importState(id)).Permissions.Elements()); got != 2 {
+		t.Errorf("expected 2 imported permissions, got %d", got)
+	}
+
+	h.delete(state)
+	h.requireRemovedAfterDelete(state)
+}

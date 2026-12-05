@@ -175,3 +175,29 @@ func TestPolicyGroupAssociationResource_Schema(t *testing.T) {
 		}
 	}
 }
+
+func TestPolicyGroupResource_Lifecycle(t *testing.T) {
+	h := newHarness[PolicyGroupResourceModel](t, NewPolicyGroupResource())
+
+	state := h.create(PolicyGroupResourceModel{
+		Name:        types.StringValue("baseline"),
+		Description: types.StringValue("Baseline policies"),
+	})
+	id := h.decode(state).ID.ValueString()
+
+	state = h.read(state)
+	state = h.update(state, PolicyGroupResourceModel{
+		Name:        types.StringValue("baseline-v2"),
+		Description: types.StringValue("Baseline policies"),
+	})
+	if got := h.fake.Get("/policygroups", id)["name"]; got != "baseline-v2" {
+		t.Errorf("expected upstream name 'baseline-v2', got %v", got)
+	}
+
+	if got := h.decode(h.importState(id)).Name.ValueString(); got != "baseline-v2" {
+		t.Errorf("expected imported name 'baseline-v2', got %q", got)
+	}
+
+	h.delete(state)
+	h.requireRemovedAfterDelete(state)
+}

@@ -110,3 +110,31 @@ func TestApprovalFlowSettingsResource_APIToModel(t *testing.T) {
 		t.Error("expected resource_request false")
 	}
 }
+
+func TestApprovalFlowSettingsResource_Lifecycle(t *testing.T) {
+	h := newHarness[ApprovalFlowSettingsResourceModel](t, NewApprovalFlowSettingsResource())
+
+	state := h.create(ApprovalFlowSettingsResourceModel{
+		AdminApprovalEmail: types.BoolValue(true),
+		ResourceRequest:    types.BoolValue(true),
+	})
+	state = h.read(state)
+	if !h.decode(state).AdminApprovalEmail.ValueBool() {
+		t.Error("expected admin_approval_email to be true after read")
+	}
+
+	state = h.update(state, ApprovalFlowSettingsResourceModel{
+		AdminApprovalEmail: types.BoolValue(false),
+		ResourceRequest:    types.BoolValue(true),
+		UserRequestEmail:   types.BoolValue(true),
+	})
+	if h.decode(state).AdminApprovalEmail.ValueBool() {
+		t.Error("expected admin_approval_email to be false after update")
+	}
+
+	resp := resource.DeleteResponse{State: state}
+	h.r.Delete(h.ctx, resource.DeleteRequest{State: state}, &resp)
+	if resp.Diagnostics.HasError() || resp.Diagnostics.WarningsCount() != 1 {
+		t.Errorf("expected a single warning on delete, got %v", resp.Diagnostics)
+	}
+}

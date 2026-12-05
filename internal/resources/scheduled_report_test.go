@@ -204,3 +204,44 @@ func mustStringList(ctx context.Context, vals []string) types.List {
 	l, _ := types.ListValueFrom(ctx, types.StringType, vals)
 	return l
 }
+
+func TestScheduledReportResource_Lifecycle(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness[ScheduledReportResourceModel](t, NewScheduledReportResource())
+	recipients, _ := types.ListValueFrom(ctx, types.ObjectType{AttrTypes: recipientAttrTypes()}, []ScheduledReportRecipientModel{
+		{ChannelType: types.StringValue("email"), Value: mustStringList(ctx, []string{"security@example.com"})},
+	})
+
+	model := ScheduledReportResourceModel{
+		DisplayName:       types.StringValue("Weekly users"),
+		Description:       types.StringValue("Weekly user report"),
+		ScheduleFrequency: types.StringValue("weekly"),
+		ScheduleTime:      types.StringValue("09:00 AM"),
+		TimeZone:          types.StringValue("America/Edmonton"),
+		Days:              mustStringList(ctx, []string{"MONDAY"}),
+		StartDate:         types.StringNull(),
+		EndDate:           types.StringNull(),
+		IsActive:          types.BoolValue(true),
+		ExportType:        types.StringValue("csv"),
+		ReportID:          types.StringValue("rpt-users"),
+		ReportType:        types.StringValue("report_template"),
+		Recipients:        recipients,
+	}
+	state := h.create(model)
+	id := h.decode(state).ID.ValueString()
+
+	state = h.read(state)
+	if got := h.decode(state).DisplayName.ValueString(); got != "Weekly users" {
+		t.Errorf("expected display_name 'Weekly users' after read, got %q", got)
+	}
+
+	model.Days = mustStringList(ctx, []string{"MONDAY", "THURSDAY"})
+	state = h.update(state, model)
+
+	if got := len(h.decode(h.importState(id)).Days.Elements()); got != 2 {
+		t.Errorf("expected 2 imported days, got %d", got)
+	}
+
+	h.delete(state)
+	h.requireRemovedAfterDelete(state)
+}

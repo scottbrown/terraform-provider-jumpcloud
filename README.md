@@ -94,7 +94,7 @@ You need [Go](http://www.golang.org) installed (see [Requirements](#requirements
 |------------------|------------------------------------------------------------------------------|
 | `make build`     | `go build ./...`                                                             |
 | `make install`   | `go install` into `$GOPATH/bin`                                              |
-| `make test`      | Unit tests (`httptest`-backed client tests, resource/data-source mapping tests) |
+| `make test`      | Unit tests against an in-memory fake JumpCloud API (no credentials needed)   |
 | `make testacc`   | Acceptance tests against a real JumpCloud org (`TF_ACC=1`)                   |
 | `make lint`      | `golangci-lint run`                                                          |
 | `make fmt`       | `gofmt -s -w -e .`                                                           |
@@ -113,6 +113,10 @@ provider_installation {
   direct {}
 }
 ```
+
+### Unit tests
+
+`make test` needs no credentials. `internal/fakejc` is an in-memory fake of the JumpCloud API built on `httptest`: it stores what the client sends, assigns IDs, serves each endpoint's response envelope, and keeps association and membership edges. Resource tests drive every resource through create, read, update, import and delete against it, including checking that `Read` drops a resource deleted outside Terraform. Data source tests read by ID and by name. `fakejc.Server.Fail` injects API errors.
 
 ### Acceptance tests
 

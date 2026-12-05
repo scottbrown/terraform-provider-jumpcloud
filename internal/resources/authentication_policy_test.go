@@ -7,6 +7,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/scottbrown/terraform-provider-jumpcloud/internal/client"
@@ -163,4 +164,60 @@ func TestAuthenticationPolicyResource_APIToModel(t *testing.T) {
 			t.Error("expected targets to be null")
 		}
 	})
+}
+
+func TestAuthenticationPolicyResource_Lifecycle(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness[AuthenticationPolicyResourceModel](t, NewAuthenticationPolicyResource())
+	stringList := func(v ...string) types.List {
+		l, _ := types.ListValueFrom(ctx, types.StringType, v)
+		return l
+	}
+	nullStrings := types.ListNull(types.StringType)
+	conditions, _ := types.ObjectValue(conditionsAttrTypes(), map[string]attr.Value{
+		"ip_address_in":     nullStrings,
+		"ip_address_not_in": stringList("ipl-office"),
+		"device_trusted":    types.BoolNull(),
+		"geo_ip_in":         nullStrings,
+		"geo_ip_not_in":     nullStrings,
+	})
+	effect, _ := types.ObjectValue(effectAttrTypes(), map[string]attr.Value{
+		"action":              types.StringValue("allow"),
+		"mfa_required":        types.BoolValue(true),
+		"mfa_allowed_factors": nullStrings,
+	})
+	target, _ := types.ObjectValue(targetAttrTypes(), map[string]attr.Value{
+		"type": types.StringValue("user_group"),
+		"id":   types.StringValue("ug-1"),
+	})
+	targets, _ := types.ListValue(types.ObjectType{AttrTypes: targetAttrTypes()}, []attr.Value{target})
+
+	model := AuthenticationPolicyResourceModel{
+		Name:       types.StringValue("MFA off-network"),
+		Type:       types.StringValue("user_portal"),
+		Disabled:   types.BoolValue(true),
+		Conditions: conditions,
+		Effect:     effect,
+		Targets:    targets,
+	}
+	state := h.create(model)
+	id := h.decode(state).ID.ValueString()
+
+	state = h.read(state)
+	if got := h.decode(state).Name.ValueString(); got != "MFA off-network" {
+		t.Errorf("expected name 'MFA off-network' after read, got %q", got)
+	}
+
+	model.Disabled = types.BoolValue(false)
+	state = h.update(state, model)
+	if got := h.fake.Get("/authn/policies", id)["disabled"]; got != false {
+		t.Errorf("expected upstream disabled=false after re-enabling, got %v", got)
+	}
+
+	if h.decode(h.importState(id)).Disabled.ValueBool() {
+		t.Error("expected imported policy to be enabled")
+	}
+
+	h.delete(state)
+	h.requireRemovedAfterDelete(state)
 }

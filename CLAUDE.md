@@ -37,9 +37,10 @@ Custom Terraform provider using **terraform-plugin-framework** (not the older SD
 
 - `main.go` — Serves the provider at `registry.terraform.io/scottbrown/jumpcloud`.
 - `internal/provider/` — Provider definition, schema, configuration, and registration of all resources and data sources. Acceptance tests (`TestAcc*`) live here and use `testAccProtoV6ProviderFactories`.
-- `internal/client/` — HTTP client for the JumpCloud v2 API. One file per API domain. Uses `client.do()` for all requests and `client.IsNotFound()` for 404 handling. Tests use `httptest`.
-- `internal/resources/` — Terraform resource implementations (CRUD + import). `attr_helpers.go` has checked accessors for nested-object attributes.
-- `internal/datasources/` — Read-only Terraform data source implementations.
+- `internal/client/` — HTTP client for the JumpCloud v2 API. One file per API domain. Uses `client.do()` for all requests and `client.IsNotFound()` for 404 handling. Tests use `httptest`; round-trip tests live in the external `client_test` package so they can use `fakejc`.
+- `internal/fakejc/` — In-memory fake JumpCloud API for tests. Register new API collections (and their response envelopes) in `registerJumpCloudCollections`.
+- `internal/resources/` — Terraform resource implementations (CRUD + import). `attr_helpers.go` has checked accessors for nested-object attributes. `lifecycle_test.go` has a generic harness that drives CRUD + import against `fakejc`; `edge_resources_test.go` covers association and membership resources.
+- `internal/datasources/` — Read-only Terraform data source implementations. `read_test.go` is a table of every data source; add new ones there.
 - `examples/` — One directory per resource/data source (`resource.tf`, `import.sh`, `data-source.tf`); consumed by tfplugindocs.
 - `templates/` — tfplugindocs templates (currently only the provider index page).
 - `tools/` — Separate Go module holding `go:generate` directives for copywrite and tfplugindocs.
