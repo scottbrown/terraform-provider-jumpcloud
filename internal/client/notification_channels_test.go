@@ -183,3 +183,20 @@ func TestGetNotificationChannelByName_NotFound(t *testing.T) {
 		t.Fatal("expected error, got nil")
 	}
 }
+
+func TestUpdateNotificationChannel_SendsDisabled(t *testing.T) {
+	var body map[string]map[string]any
+	c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		_ = json.NewEncoder(w).Encode(map[string]any{"channel": map[string]any{"objectId": "ch-1"}})
+	}))
+
+	_, err := c.UpdateNotificationChannel(context.Background(), "ch-1", &NotificationChannel{Name: "n", Type: "webhook", Enabled: false})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	enabled, ok := body["channel"]["enabled"]
+	if !ok || enabled != false {
+		t.Errorf("expected PATCH body to carry enabled=false, got %v", body["channel"])
+	}
+}

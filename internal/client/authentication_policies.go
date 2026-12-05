@@ -13,7 +13,7 @@ type AuthenticationPolicy struct {
 	ID         string                          `json:"id,omitempty"`
 	Name       string                          `json:"name"`
 	Type       string                          `json:"type"`
-	Disabled   bool                            `json:"disabled,omitempty"`
+	Disabled   bool                            `json:"disabled"`
 	Conditions *AuthenticationPolicyConditions `json:"conditions,omitempty"`
 	Effect     *AuthenticationPolicyEffect     `json:"effect,omitempty"`
 	Targets    *AuthenticationPolicyTargets    `json:"targets,omitempty"`
