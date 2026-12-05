@@ -251,7 +251,7 @@ func (r *ApprovalFlowResource) modelToAPI(model *ApprovalFlowResourceModel) *cli
 	if !model.VisibleTo.IsNull() {
 		var visibleToIDs []string
 		model.VisibleTo.ElementsAs(context.Background(), &visibleToIDs, false)
-		entries := make([]client.VisibleToEntry, len(visibleToIDs))
+		entries := make(client.VisibleToEntries, len(visibleToIDs))
 		for i, id := range visibleToIDs {
 			entries[i] = client.VisibleToEntry{ID: id}
 		}

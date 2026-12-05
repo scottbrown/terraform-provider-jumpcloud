@@ -1,3 +1,9 @@
+## 0.1.2 (Unreleased)
+
+BUG FIXES:
+
+* resource/jumpcloud_approval_flow: `visible_to` is now sent to the API as an array of group IDs, as the JumpCloud API expects. It was sent as an array of `{"id": ...}` objects.
+
 ## 0.1.1 (December 4, 2026)
 
 BUG FIXES:

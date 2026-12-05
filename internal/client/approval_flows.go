@@ -33,7 +33,7 @@ type ApprovalFlow struct {
 	Status              string                 `json:"status,omitempty"`
 	TimeBasedAccess     bool                   `json:"timeBasedAccess,omitempty"`
 	TTLConfig           string                 `json:"ttlConfig,omitempty"`
-	VisibleTo           []VisibleToEntry       `json:"visibleTo,omitempty"`
+	VisibleTo           VisibleToEntries       `json:"visibleTo,omitempty"`
 }
 
 type ApprovalFlowResource struct {
@@ -45,6 +45,45 @@ type ApprovalFlowResource struct {
 type VisibleToEntry struct {
 	ID   string `json:"id"`
 	Name string `json:"name,omitempty"`
+}
+
+// VisibleToEntries models the asymmetric visibleTo field: create and update
+// requests take an array of IDs, while responses return {id, name} objects.
+type VisibleToEntries []VisibleToEntry
+
+func (e VisibleToEntries) MarshalJSON() ([]byte, error) {
+	if e == nil {
+		return []byte("null"), nil
+	}
+	ids := make([]string, len(e))
+	for i, entry := range e {
+		ids[i] = entry.ID
+	}
+	return json.Marshal(ids)
+}
+
+func (e *VisibleToEntries) UnmarshalJSON(data []byte) error {
+	var raw []json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return fmt.Errorf("decoding visibleTo: %w", err)
+	}
+	if raw == nil {
+		*e = nil
+		return nil
+	}
+	entries := make(VisibleToEntries, len(raw))
+	for i, item := range raw {
+		var id string
+		if err := json.Unmarshal(item, &id); err == nil {
+			entries[i] = VisibleToEntry{ID: id}
+			continue
+		}
+		if err := json.Unmarshal(item, &entries[i]); err != nil {
+			return fmt.Errorf("decoding visibleTo entry %d: %w", i, err)
+		}
+	}
+	*e = entries
+	return nil
 }
 
 type ApproverResource struct {
