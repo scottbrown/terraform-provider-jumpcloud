@@ -278,6 +278,11 @@ func TestApprovalFlowResource_Lifecycle(t *testing.T) {
 	if got := h.decode(state).ResourceID.ValueString(); got != "ug-prod" {
 		t.Errorf("expected resource_id 'ug-prod' after read, got %q", got)
 	}
+	var gotVisibleTo []string
+	h.decode(state).VisibleTo.ElementsAs(ctx, &gotVisibleTo, false)
+	if len(gotVisibleTo) != 1 || gotVisibleTo[0] != "ug-1" {
+		t.Errorf("expected visible_to [ug-1] after read, got %v", gotVisibleTo)
+	}
 
 	model.Status = types.StringValue("inactive")
 	state = h.update(state, model)

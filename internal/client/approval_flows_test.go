@@ -136,3 +136,122 @@ func TestApprovalFlow_GetResourceID(t *testing.T) {
 		t.Errorf("expected empty string, got %q", empty.GetResourceID())
 	}
 }
+
+func captureVisibleTo(t *testing.T, method string, raw *json.RawMessage) *Client {
+	t.Helper()
+	return testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != method {
+			t.Errorf("unexpected method: %s", r.Method)
+		}
+		var body map[string]json.RawMessage
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatalf("decoding request body: %v", err)
+		}
+		*raw = body["visibleTo"]
+		_, _ = w.Write([]byte(`{"id":"flow-id","visibleTo":[{"id":"aaa","name":"Engineering"},{"id":"bbb"}]}`))
+	}))
+}
+
+func TestCreateApprovalFlow_SendsVisibleToAsIDs(t *testing.T) {
+	var raw json.RawMessage
+	c := captureVisibleTo(t, http.MethodPost, &raw)
+
+	flow, err := c.CreateApprovalFlow(context.Background(), &ApprovalFlow{
+		Name:      "Flow",
+		VisibleTo: VisibleToEntries{{ID: "aaa"}, {ID: "bbb"}},
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if string(raw) != `["aaa","bbb"]` {
+		t.Errorf("expected visibleTo to be sent as an array of IDs, got %s", raw)
+	}
+	if got := flow.GetVisibleToIDs(); len(got) != 2 || got[0] != "aaa" || got[1] != "bbb" {
+		t.Errorf("unexpected visibleTo IDs from response: %v", got)
+	}
+}
+
+func TestUpdateApprovalFlow_SendsVisibleToAsIDs(t *testing.T) {
+	var raw json.RawMessage
+	c := captureVisibleTo(t, http.MethodPut, &raw)
+
+	_, err := c.UpdateApprovalFlow(context.Background(), "flow-id", &ApprovalFlow{
+		Name:      "Flow",
+		VisibleTo: VisibleToEntries{{ID: "aaa"}},
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if string(raw) != `["aaa"]` {
+		t.Errorf("expected visibleTo to be sent as an array of IDs, got %s", raw)
+	}
+}
+
+func TestApprovalFlow_OmitsEmptyVisibleTo(t *testing.T) {
+	data, err := json.Marshal(ApprovalFlow{Name: "Flow"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	var body map[string]json.RawMessage
+	if err := json.Unmarshal(data, &body); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if _, ok := body["visibleTo"]; ok {
+		t.Errorf("expected visibleTo to be omitted, got %s", body["visibleTo"])
+	}
+}
+
+func TestVisibleToEntries_Unmarshal(t *testing.T) {
+	tests := []struct {
+		name    string
+		input   string
+		want    VisibleToEntries
+		wantErr bool
+	}{
+		{
+			name:  "objects from API response",
+			input: `[{"id":"aaa","name":"Engineering"},{"id":"bbb"}]`,
+			want:  VisibleToEntries{{ID: "aaa", Name: "Engineering"}, {ID: "bbb"}},
+		},
+		{
+			name:  "plain IDs",
+			input: `["aaa","bbb"]`,
+			want:  VisibleToEntries{{ID: "aaa"}, {ID: "bbb"}},
+		},
+		{
+			name:  "null",
+			input: `null`,
+			want:  nil,
+		},
+		{
+			name:    "unsupported element",
+			input:   `[42]`,
+			wantErr: true,
+		},
+		{
+			name:    "not an array",
+			input:   `"aaa"`,
+			wantErr: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got VisibleToEntries
+			err := json.Unmarshal([]byte(tt.input), &got)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("unexpected error state: %v", err)
+			}
+			if tt.wantErr {
+				return
+			}
+			if len(got) != len(tt.want) {
+				t.Fatalf("expected %v, got %v", tt.want, got)
+			}
+			for i := range got {
+				if got[i] != tt.want[i] {
+					t.Errorf("entry %d: expected %+v, got %+v", i, tt.want[i], got[i])
+				}
+			}
+		})
+	}
+}
