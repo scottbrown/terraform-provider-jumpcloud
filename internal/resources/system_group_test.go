@@ -253,3 +253,33 @@ func TestSystemGroupMembershipResource_Schema(t *testing.T) {
 		t.Error("expected attribute 'id' to be computed")
 	}
 }
+
+func TestSystemGroupResource_Lifecycle(t *testing.T) {
+	h := newHarness[SystemGroupResourceModel](t, NewSystemGroupResource())
+
+	state := h.create(SystemGroupResourceModel{
+		Name:             types.StringValue("servers"),
+		Description:      types.StringValue("Linux servers"),
+		MembershipMethod: types.StringValue("DYNAMIC_AUTOMATED"),
+		MemberQuery:      types.StringValue(`{"queryType":"FilterQuery","filters":["os:$eq:Ubuntu"]}`),
+	})
+	id := h.decode(state).ID.ValueString()
+
+	state = h.read(state)
+	state = h.update(state, SystemGroupResourceModel{
+		Name:             types.StringValue("linux-servers"),
+		Description:      types.StringNull(),
+		MembershipMethod: types.StringValue("STATIC"),
+		MemberQuery:      types.StringNull(),
+	})
+	if got := h.fake.Get("/systemgroups", id)["name"]; got != "linux-servers" {
+		t.Errorf("expected upstream name 'linux-servers', got %v", got)
+	}
+
+	if got := h.decode(h.importState(id)).Name.ValueString(); got != "linux-servers" {
+		t.Errorf("expected imported name 'linux-servers', got %q", got)
+	}
+
+	h.delete(state)
+	h.requireRemovedAfterDelete(state)
+}

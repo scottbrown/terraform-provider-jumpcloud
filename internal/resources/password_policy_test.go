@@ -194,3 +194,38 @@ func TestPasswordPolicyResource_APIToModel(t *testing.T) {
 		}
 	})
 }
+
+func TestPasswordPolicyResource_Lifecycle(t *testing.T) {
+	h := newHarness[PasswordPolicyResourceModel](t, NewPasswordPolicyResource())
+
+	state := h.create(PasswordPolicyResourceModel{
+		Name:             types.StringValue("strong"),
+		Description:      types.StringValue("Strong passwords"),
+		EnableMinLength:  types.BoolValue(true),
+		MinLength:        types.Int64Value(14),
+		NeedsUppercase:   types.BoolValue(true),
+		NeedsNumeric:     types.BoolValue(true),
+		EnableMaxHistory: types.BoolValue(true),
+		MaxHistory:       types.Int64Value(5),
+	})
+	id := h.decode(state).ID.ValueString()
+
+	state = h.read(state)
+	if got := h.decode(state).MinLength.ValueInt64(); got != 14 {
+		t.Errorf("expected min_length 14 after read, got %d", got)
+	}
+
+	state = h.update(state, PasswordPolicyResourceModel{
+		Name:            types.StringValue("strong"),
+		Description:     types.StringValue("Strong passwords"),
+		EnableMinLength: types.BoolValue(true),
+		MinLength:       types.Int64Value(16),
+	})
+
+	if got := h.decode(h.importState(id)).MinLength.ValueInt64(); got != 16 {
+		t.Errorf("expected imported min_length 16, got %d", got)
+	}
+
+	h.delete(state)
+	h.requireRemovedAfterDelete(state)
+}

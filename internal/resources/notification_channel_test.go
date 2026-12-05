@@ -164,3 +164,36 @@ func TestNotificationChannelResource_APIToModel(t *testing.T) {
 		}
 	})
 }
+
+func TestNotificationChannelResource_Lifecycle(t *testing.T) {
+	h := newHarness[NotificationChannelResourceModel](t, NewNotificationChannelResource())
+
+	state := h.create(NotificationChannelResourceModel{
+		Name:          types.StringValue("security-alerts"),
+		Description:   types.StringValue("Security alerts"),
+		Type:          types.StringValue("webhook"),
+		Enabled:       types.BoolValue(true),
+		Configuration: types.StringValue(`{"url":"https://hooks.example.com/a"}`),
+	})
+	id := h.decode(state).ID.ValueString()
+
+	state = h.read(state)
+	if got := h.decode(state).Configuration.ValueString(); got != `{"url":"https://hooks.example.com/a"}` {
+		t.Errorf("unexpected configuration after read: %s", got)
+	}
+
+	state = h.update(state, NotificationChannelResourceModel{
+		Name:          types.StringValue("security-alerts"),
+		Description:   types.StringValue("Security alerts"),
+		Type:          types.StringValue("webhook"),
+		Enabled:       types.BoolValue(false),
+		Configuration: types.StringValue(`{"url":"https://hooks.example.com/b"}`),
+	})
+
+	if h.decode(h.importState(id)).Enabled.ValueBool() {
+		t.Error("expected imported channel to be disabled")
+	}
+
+	h.delete(state)
+	h.requireRemovedAfterDelete(state)
+}

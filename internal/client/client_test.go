@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -152,5 +153,19 @@ func TestIsNotFound(t *testing.T) {
 	}
 	if !IsNotFound(&APIError{StatusCode: 404}) {
 		t.Error("404 should be not-found")
+	}
+	if !IsNotFound(fmt.Errorf("getting user group: %w", &APIError{StatusCode: 404})) {
+		t.Error("wrapped 404 should be not-found")
+	}
+}
+
+func TestGetUserGroup_NotFoundIsDetected(t *testing.T) {
+	c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+
+	_, err := c.GetUserGroup(context.Background(), "gone")
+	if !IsNotFound(err) {
+		t.Errorf("expected a not-found error from the client, got %v", err)
 	}
 }

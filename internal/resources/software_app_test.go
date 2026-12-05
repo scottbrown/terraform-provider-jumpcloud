@@ -167,3 +167,26 @@ func TestSoftwareAppAssociationResource_Schema(t *testing.T) {
 		t.Error("expected attribute 'id' to be computed")
 	}
 }
+
+func TestSoftwareAppResource_Lifecycle(t *testing.T) {
+	h := newHarness[SoftwareAppResourceModel](t, NewSoftwareAppResource())
+
+	state := h.create(SoftwareAppResourceModel{
+		DisplayName: types.StringValue("Firefox"),
+		Settings:    types.StringValue(`[{"packageId":"firefox","packageManager":"CHOCOLATEY"}]`),
+	})
+	id := h.decode(state).ID.ValueString()
+
+	state = h.read(state)
+	state = h.update(state, SoftwareAppResourceModel{
+		DisplayName: types.StringValue("Mozilla Firefox"),
+		Settings:    types.StringValue(`[{"packageId":"firefox","packageManager":"CHOCOLATEY"}]`),
+	})
+
+	if got := h.decode(h.importState(id)).DisplayName.ValueString(); got != "Mozilla Firefox" {
+		t.Errorf("expected imported display name 'Mozilla Firefox', got %q", got)
+	}
+
+	h.delete(state)
+	h.requireRemovedAfterDelete(state)
+}

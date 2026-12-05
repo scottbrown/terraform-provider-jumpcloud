@@ -1,3 +1,11 @@
+## 0.1.1 (Unreleased)
+
+BUG FIXES:
+
+* provider: Resources deleted outside Terraform are now removed from state on refresh instead of failing with a 404 error. `client.IsNotFound` did not recognise the wrapped errors every client call returns.
+* resource/jumpcloud_notification_channel: Setting `enabled = false` now disables the channel. The PATCH request omitted `false` values.
+* resource/jumpcloud_authentication_policy: Setting `disabled = false` now re-enables the policy. The PATCH request omitted `false` values.
+
 ## 0.1.0 (December 4, 2026)
 
 FEATURES:

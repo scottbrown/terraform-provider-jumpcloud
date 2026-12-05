@@ -250,3 +250,42 @@ func TestApprovalFlowResource_APIToModel(t *testing.T) {
 		}
 	})
 }
+
+func TestApprovalFlowResource_Lifecycle(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness[ApprovalFlowResourceModel](t, NewApprovalFlowResource())
+	visibleTo, _ := types.ListValueFrom(ctx, types.StringType, []string{"ug-1"})
+
+	model := ApprovalFlowResourceModel{
+		Name:                types.StringValue("Prod access"),
+		Description:         types.StringValue("Request production access"),
+		ApprovalType:        types.StringValue("manual"),
+		ApproverRequirement: types.StringValue("at_least_one"),
+		Category:            types.StringValue("general"),
+		ResourceID:          types.StringValue("ug-prod"),
+		ResourceType:        types.StringValue("user_group"),
+		Status:              types.StringValue("active"),
+		TimeBasedAccess:     types.BoolValue(true),
+		FixedDuration:       types.BoolValue(false),
+		NonAdminApproval:    types.BoolValue(false),
+		SlackEnabled:        types.BoolValue(false),
+		VisibleTo:           visibleTo,
+	}
+	state := h.create(model)
+	id := h.decode(state).ID.ValueString()
+
+	state = h.read(state)
+	if got := h.decode(state).ResourceID.ValueString(); got != "ug-prod" {
+		t.Errorf("expected resource_id 'ug-prod' after read, got %q", got)
+	}
+
+	model.Status = types.StringValue("inactive")
+	state = h.update(state, model)
+
+	if got := h.decode(h.importState(id)).Status.ValueString(); got != "inactive" {
+		t.Errorf("expected imported status 'inactive', got %q", got)
+	}
+
+	h.delete(state)
+	h.requireRemovedAfterDelete(state)
+}

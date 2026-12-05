@@ -143,3 +143,37 @@ func TestIPListResource_APIToModel(t *testing.T) {
 		}
 	})
 }
+
+func TestIPListResource_Lifecycle(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness[IPListResourceModel](t, NewIPListResource())
+	ips := func(v ...string) types.List {
+		l, _ := types.ListValueFrom(ctx, types.StringType, v)
+		return l
+	}
+
+	state := h.create(IPListResourceModel{
+		Name:        types.StringValue("office"),
+		Description: types.StringValue("Office egress"),
+		IPs:         ips("203.0.113.10", "198.51.100.0/24"),
+	})
+	id := h.decode(state).ID.ValueString()
+
+	state = h.read(state)
+	if got := len(h.decode(state).IPs.Elements()); got != 2 {
+		t.Errorf("expected 2 IPs after read, got %d", got)
+	}
+
+	state = h.update(state, IPListResourceModel{
+		Name:        types.StringValue("office"),
+		Description: types.StringValue("Office egress"),
+		IPs:         ips("203.0.113.10"),
+	})
+
+	if got := len(h.decode(h.importState(id)).IPs.Elements()); got != 1 {
+		t.Errorf("expected 1 IP after import, got %d", got)
+	}
+
+	h.delete(state)
+	h.requireRemovedAfterDelete(state)
+}

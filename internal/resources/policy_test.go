@@ -212,3 +212,34 @@ func TestPolicyResource_APIToModel(t *testing.T) {
 		}
 	})
 }
+
+func TestPolicyResource_Lifecycle(t *testing.T) {
+	h := newHarness[PolicyResourceModel](t, NewPolicyResource())
+
+	state := h.create(PolicyResourceModel{
+		Name:       types.StringValue("Disable USB"),
+		TemplateID: types.StringValue("tmpl-usb"),
+		Notes:      types.StringValue("Blocks USB storage"),
+		Values:     types.StringValue(`[{"configFieldID":"f1","value":true}]`),
+	})
+	id := h.decode(state).ID.ValueString()
+
+	state = h.read(state)
+	if got := h.decode(state).TemplateID.ValueString(); got != "tmpl-usb" {
+		t.Errorf("expected template_id 'tmpl-usb' after read, got %q", got)
+	}
+
+	state = h.update(state, PolicyResourceModel{
+		Name:       types.StringValue("Disable USB storage"),
+		TemplateID: types.StringValue("tmpl-usb"),
+		Notes:      types.StringNull(),
+		Values:     types.StringValue(`[{"configFieldID":"f1","value":false}]`),
+	})
+
+	if got := h.decode(h.importState(id)).Name.ValueString(); got != "Disable USB storage" {
+		t.Errorf("expected imported name 'Disable USB storage', got %q", got)
+	}
+
+	h.delete(state)
+	h.requireRemovedAfterDelete(state)
+}

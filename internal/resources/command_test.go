@@ -169,3 +169,39 @@ func TestCommandResource_APIToModel(t *testing.T) {
 		}
 	})
 }
+
+func TestCommandResource_Lifecycle(t *testing.T) {
+	h := newHarness[CommandResourceModel](t, NewCommandResource())
+
+	state := h.create(CommandResourceModel{
+		Name:        types.StringValue("uptime"),
+		Command:     types.StringValue("uptime\n"),
+		CommandType: types.StringValue("linux"),
+		User:        types.StringValue("000000000000000000000000"),
+		Sudo:        types.BoolValue(false),
+		Shell:       types.StringValue("/bin/bash"),
+		Timeout:     types.StringValue("120"),
+	})
+	id := h.decode(state).ID.ValueString()
+
+	state = h.read(state)
+	state = h.update(state, CommandResourceModel{
+		Name:        types.StringValue("uptime"),
+		Command:     types.StringValue("uptime -p\n"),
+		CommandType: types.StringValue("linux"),
+		User:        types.StringValue("000000000000000000000000"),
+		Sudo:        types.BoolValue(true),
+		Shell:       types.StringValue("/bin/bash"),
+		Timeout:     types.StringValue("120"),
+	})
+	if got := h.fake.Get("/commands", id)["command"]; got != "uptime -p" {
+		t.Errorf("expected upstream command 'uptime -p' without trailing newline, got %q", got)
+	}
+
+	if got := h.decode(h.importState(id)).Command.ValueString(); got != "uptime -p\n" {
+		t.Errorf("expected imported command with trailing newline, got %q", got)
+	}
+
+	h.delete(state)
+	h.requireRemovedAfterDelete(state)
+}

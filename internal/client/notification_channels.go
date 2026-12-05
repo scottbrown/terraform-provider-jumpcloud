@@ -13,7 +13,7 @@ type NotificationChannel struct {
 	ID          string          `json:"objectId,omitempty"`
 	Name        string          `json:"name"`
 	Description string          `json:"description,omitempty"`
-	Enabled     bool            `json:"enabled,omitempty"`
+	Enabled     bool            `json:"enabled"`
 	Type        string          `json:"type"`
 	Config      json.RawMessage `json:"config,omitempty"`
 }

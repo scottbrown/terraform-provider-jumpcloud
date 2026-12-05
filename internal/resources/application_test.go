@@ -7,6 +7,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/scottbrown/terraform-provider-jumpcloud/internal/client"
@@ -179,4 +180,49 @@ func TestApplicationAssociationResource_Schema(t *testing.T) {
 			t.Errorf("expected attribute %q to be required", name)
 		}
 	}
+}
+
+func TestApplicationResource_Lifecycle(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness[ApplicationResourceModel](t, NewApplicationResource())
+	logo, _ := types.ObjectValue(appLogoAttrTypes(), map[string]attr.Value{
+		"url": types.StringValue("https://img.example.com/app.png"),
+	})
+	redirectURIs, _ := types.ListValueFrom(ctx, types.StringType, []string{"https://app.example.com/cb"})
+	sso, _ := types.ObjectValue(appSSOAttrTypes(), map[string]attr.Value{
+		"type":          types.StringValue("saml"),
+		"sp_entity_id":  types.StringValue("https://app.example.com/entity"),
+		"acs_url":       types.StringValue("https://app.example.com/acs"),
+		"idp_entity_id": types.StringValue("https://sso.jumpcloud.com/app"),
+		"idp_cert":      types.StringValue(""),
+		"client_id":     types.StringValue(""),
+		"client_secret": types.StringValue(""),
+		"redirect_uris": redirectURIs,
+	})
+
+	model := ApplicationResourceModel{
+		Name:         types.StringValue("custom-saml"),
+		DisplayLabel: types.StringValue("Custom SAML"),
+		SsoURL:       types.StringValue("https://sso.jumpcloud.com/saml2/custom"),
+		Logo:         logo,
+		SSO:          sso,
+		Provision:    types.ObjectNull(appProvisionAttrTypes()),
+	}
+	state := h.create(model)
+	id := h.decode(state).ID.ValueString()
+
+	state = h.read(state)
+	if got := h.decode(state).DisplayLabel.ValueString(); got != "Custom SAML" {
+		t.Errorf("expected display_label 'Custom SAML' after read, got %q", got)
+	}
+
+	model.DisplayLabel = types.StringValue("Custom SAML app")
+	state = h.update(state, model)
+
+	if got := h.decode(h.importState(id)).DisplayLabel.ValueString(); got != "Custom SAML app" {
+		t.Errorf("expected imported display_label 'Custom SAML app', got %q", got)
+	}
+
+	h.delete(state)
+	h.requireRemovedAfterDelete(state)
 }
