@@ -8,8 +8,10 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -24,11 +26,15 @@ type SystemGroupResource struct {
 }
 
 type SystemGroupResourceModel struct {
-	ID               types.String `tfsdk:"id"`
-	Name             types.String `tfsdk:"name"`
-	Description      types.String `tfsdk:"description"`
-	MembershipMethod types.String `tfsdk:"membership_method"`
-	MemberQuery      types.String `tfsdk:"member_query"`
+	ID                      types.String       `tfsdk:"id"`
+	Name                    types.String       `tfsdk:"name"`
+	Description             types.String       `tfsdk:"description"`
+	MembershipMethod        types.String       `tfsdk:"membership_method"`
+	MemberQuery             types.String       `tfsdk:"member_query"`
+	Email                   types.String       `tfsdk:"email"`
+	MemberQueryExemptions   []graphObjectModel `tfsdk:"member_query_exemptions"`
+	MemberSuggestionsNotify types.Bool         `tfsdk:"member_suggestions_notify"`
+	Attributes              types.String       `tfsdk:"attributes"`
 }
 
 func NewSystemGroupResource() resource.Resource {
@@ -67,6 +73,36 @@ func (r *SystemGroupResource) Schema(_ context.Context, _ resource.SchemaRequest
 				Description: "JSON-encoded dynamic membership query. Required when membership_method is DYNAMIC_REVIEW_REQUIRED or DYNAMIC_AUTOMATED.",
 				Optional:    true,
 			},
+			"email": schema.StringAttribute{
+				Description: "The email address of the system group.",
+				Optional:    true,
+			},
+			"member_query_exemptions": schema.SetNestedAttribute{
+				Description: "Objects that are exempt from the dynamic membership query.",
+				Optional:    true,
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"id": schema.StringAttribute{
+							Description: "The ID of the exempt object.",
+							Required:    true,
+						},
+						"type": schema.StringAttribute{
+							Description: "The type of the exempt object, for example system.",
+							Required:    true,
+						},
+					},
+				},
+			},
+			"member_suggestions_notify": schema.BoolAttribute{
+				Description: "Send notification emails for membership suggestions. Defaults to false.",
+				Optional:    true,
+				Computed:    true,
+				Default:     booldefault.StaticBool(false),
+			},
+			"attributes": schema.StringAttribute{
+				Description: "JSON-encoded graph attributes of the system group.",
+				Optional:    true,
+			},
 		},
 	}
 }
@@ -90,7 +126,11 @@ func (r *SystemGroupResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 
-	group := r.modelToAPI(&plan)
+	group, diags := r.modelToAPI(&plan)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	created, err := r.client.CreateSystemGroup(ctx, group)
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating system group", err.Error())
@@ -135,7 +175,11 @@ func (r *SystemGroupResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
-	group := r.modelToAPI(&plan)
+	group, diags := r.modelToAPI(&plan)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	updated, err := r.client.UpdateSystemGroup(ctx, state.ID.ValueString(), group)
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating system group", err.Error())
@@ -168,39 +212,50 @@ func (r *SystemGroupResource) ImportState(ctx context.Context, req resource.Impo
 		return
 	}
 
-	var state SystemGroupResourceModel
+	state := SystemGroupResourceModel{
+		Description: types.StringNull(),
+		Email:       types.StringNull(),
+		MemberQuery: types.StringNull(),
+		Attributes:  types.StringNull(),
+	}
 	r.apiToModel(group, &state)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-func (r *SystemGroupResource) modelToAPI(model *SystemGroupResourceModel) *client.SystemGroup {
+func (r *SystemGroupResource) modelToAPI(model *SystemGroupResourceModel) (*client.SystemGroup, diag.Diagnostics) {
+	var diags diag.Diagnostics
 	group := &client.SystemGroup{
-		Name: model.Name.ValueString(),
-	}
-	if !model.Description.IsNull() && !model.Description.IsUnknown() {
-		group.Description = model.Description.ValueString()
-	}
-	if !model.MembershipMethod.IsNull() && !model.MembershipMethod.IsUnknown() {
-		group.MembershipMethod = model.MembershipMethod.ValueString()
+		Name:                    model.Name.ValueString(),
+		Description:             model.Description.ValueString(),
+		Email:                   model.Email.ValueString(),
+		MembershipMethod:        model.MembershipMethod.ValueString(),
+		MemberQueryExemptions:   graphObjectsToAPI(model.MemberQueryExemptions),
+		MemberSuggestionsNotify: model.MemberSuggestionsNotify.ValueBool(),
 	}
 	if !model.MemberQuery.IsNull() && !model.MemberQuery.IsUnknown() {
-		var mq client.SystemGroupMemberQuery
-		if err := json.Unmarshal([]byte(model.MemberQuery.ValueString()), &mq); err == nil {
-			group.MemberQuery = &mq
+		var mq client.MemberQuery
+		if err := json.Unmarshal([]byte(model.MemberQuery.ValueString()), &mq); err != nil {
+			diags.AddAttributeError(pathMemberQuery, "Invalid member_query", "member_query must be a JSON-encoded member query object: "+err.Error())
+			return nil, diags
 		}
+		group.MemberQuery = &mq
 	}
-	return group
+	if !model.Attributes.IsNull() && !model.Attributes.IsUnknown() {
+		var attrs map[string]any
+		if err := json.Unmarshal([]byte(model.Attributes.ValueString()), &attrs); err != nil {
+			diags.AddAttributeError(pathAttributes, "Invalid attributes", "attributes must be a JSON-encoded object: "+err.Error())
+			return nil, diags
+		}
+		group.Attributes = attrs
+	}
+	return group, diags
 }
 
 func (r *SystemGroupResource) apiToModel(group *client.SystemGroup, model *SystemGroupResourceModel) {
 	model.ID = types.StringValue(group.ID)
 	model.Name = types.StringValue(group.Name)
-
-	if group.Description != "" {
-		model.Description = types.StringValue(group.Description)
-	} else {
-		model.Description = types.StringNull()
-	}
+	model.Description = optionalString(group.Description, model.Description)
+	model.Email = optionalString(group.Email, model.Email)
 
 	if group.MembershipMethod != "" {
 		model.MembershipMethod = types.StringValue(group.MembershipMethod)
@@ -209,11 +264,23 @@ func (r *SystemGroupResource) apiToModel(group *client.SystemGroup, model *Syste
 	}
 
 	if group.MemberQuery != nil && (len(group.MemberQuery.Filters) > 0 || group.MemberQuery.SearchFilters != "") {
-		mqJSON, err := json.Marshal(group.MemberQuery)
-		if err == nil {
-			model.MemberQuery = types.StringValue(string(mqJSON))
+		if mqJSON, err := json.Marshal(group.MemberQuery); err == nil {
+			model.MemberQuery = jsonStateValue(model.MemberQuery, mqJSON)
 		}
 	} else {
 		model.MemberQuery = types.StringNull()
+	}
+
+	model.MemberQueryExemptions = graphObjectsFromAPI(group.MemberQueryExemptions, model.MemberQueryExemptions)
+	model.MemberSuggestionsNotify = types.BoolValue(group.MemberSuggestionsNotify)
+
+	if len(group.Attributes) > 0 {
+		if attrsJSON, err := json.Marshal(group.Attributes); err == nil {
+			model.Attributes = jsonStateValue(model.Attributes, attrsJSON)
+		}
+	} else if !model.Attributes.IsNull() && !model.Attributes.IsUnknown() && jsonEqual([]byte(model.Attributes.ValueString()), []byte("{}")) {
+		// Keep an explicitly empty object.
+	} else {
+		model.Attributes = types.StringNull()
 	}
 }

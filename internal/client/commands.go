@@ -23,6 +23,13 @@ type Command struct {
 	Files          []string `json:"files,omitempty"`
 	LaunchType     string   `json:"launchType,omitempty"`
 	Organization   string   `json:"organization,omitempty"`
+
+	Description        string   `json:"description,omitempty"`
+	TimeToLiveSeconds  int64    `json:"timeToLiveSeconds,omitempty"`
+	ScheduleYear       int64    `json:"scheduleYear,omitempty"`
+	CommandRunners     []string `json:"commandRunners,omitempty"`
+	Template           string   `json:"template,omitempty"`
+	TemplatingRequired bool     `json:"templatingRequired,omitempty"`
 }
 
 type CommandAssociation struct {

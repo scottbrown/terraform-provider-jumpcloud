@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
@@ -64,7 +65,8 @@ func TestApplicationResource_ModelToAPI_Minimal(t *testing.T) {
 		Provision:    types.ObjectNull(appProvisionAttrTypes()),
 	}
 
-	app := r.modelToAPI(ctx, model)
+	app, diags := r.modelToAPI(ctx, model)
+	requireNoDiags(t, "modelToAPI", diags)
 
 	if app.Name != "My App" {
 		t.Errorf("expected name 'My App', got %q", app.Name)
@@ -225,4 +227,89 @@ func TestApplicationResource_Lifecycle(t *testing.T) {
 
 	h.delete(state)
 	h.requireRemovedAfterDelete(state)
+}
+
+func TestApplicationResource_ConfigAndMetadata(t *testing.T) {
+	h := newHarness[ApplicationResourceModel](t, NewApplicationResource())
+	logo, _ := types.ObjectValue(appLogoAttrTypes(), map[string]attr.Value{
+		"url": types.StringValue("https://img.example.com/app.png"),
+	})
+
+	model := ApplicationResourceModel{
+		Name:        types.StringValue("custom-saml"),
+		Logo:        logo,
+		SSO:         types.ObjectNull(appSSOAttrTypes()),
+		Provision:   types.ObjectNull(appProvisionAttrTypes()),
+		Config:      types.StringValue(`{"acsUrl":{"value":"https://sp.example.com/acs"}}`),
+		Description: types.StringValue("Internal app"),
+		Beta:        types.BoolValue(true),
+		LearnMore:   types.StringValue("https://docs.example.com"),
+		Color:       types.StringValue("#336699"),
+	}
+	state := h.create(model)
+	id := h.decode(state).ID.ValueString()
+
+	upstream := h.fake.Get("/applications", id)
+	if upstream["description"] != "Internal app" || upstream["beta"] != true ||
+		upstream["learnMore"] != "https://docs.example.com" || upstream["color"] != "#336699" {
+		t.Errorf("unexpected upstream application: %v", upstream)
+	}
+
+	// The API adds metadata to each config setting. This must not show as drift.
+	upstream["config"] = map[string]any{
+		"acsUrl": map[string]any{"value": "https://sp.example.com/acs", "label": "ACS URL", "visible": true},
+		"idpUrl": map[string]any{"value": "https://sso.jumpcloud.com/saml2/x", "readOnly": true},
+	}
+	h.fake.Seed("/applications", upstream)
+	read := h.read(state)
+	if !read.Raw.Equal(state.Raw) {
+		t.Errorf("read changed state (drift):\nbefore: %v\nafter:  %v", state.Raw, read.Raw)
+	}
+
+	// A real change upstream shows as drift.
+	upstream["config"] = map[string]any{"acsUrl": map[string]any{"value": "https://changed.example.com/acs"}}
+	h.fake.Seed("/applications", upstream)
+	if got := h.decode(h.read(state)).Config.ValueString(); got != `{"acsUrl":{"value":"https://changed.example.com/acs"}}` {
+		t.Errorf("expected config drift to show the API value, got %s", got)
+	}
+
+	// Removing the logo calls the logo DELETE endpoint.
+	model.Logo = types.ObjectNull(appLogoAttrTypes())
+	state = h.update(read, model)
+	if _, ok := h.fake.Get("/applications", id)["logo"]; ok {
+		t.Error("expected upstream logo to be removed")
+	}
+	if !h.decode(state).Logo.IsNull() {
+		t.Error("expected logo to be null in state")
+	}
+
+	requireErrorDiag(t, "invalid config", h.createDiags(ApplicationResourceModel{
+		Name:      types.StringValue("bad"),
+		Logo:      types.ObjectNull(appLogoAttrTypes()),
+		SSO:       types.ObjectNull(appSSOAttrTypes()),
+		Provision: types.ObjectNull(appProvisionAttrTypes()),
+		Config:    types.StringValue("[]"),
+	}))
+}
+
+func TestJSONSubset(t *testing.T) {
+	tests := []struct {
+		want, got string
+		subset    bool
+	}{
+		{`{"a":1}`, `{"a":1,"b":2}`, true},
+		{`{"a":{"value":"x"}}`, `{"a":{"value":"x","label":"A"}}`, true},
+		{`{"a":{"value":"x"}}`, `{"a":{"value":"y"}}`, false},
+		{`{"a":[{"n":1}]}`, `{"a":[{"n":1,"m":2}]}`, true},
+		{`{"a":[1]}`, `{"a":[1,2]}`, false},
+		{`{"a":1}`, `{}`, false},
+	}
+	for _, tt := range tests {
+		var w, g any
+		_ = json.Unmarshal([]byte(tt.want), &w)
+		_ = json.Unmarshal([]byte(tt.got), &g)
+		if got := jsonSubset(w, g); got != tt.subset {
+			t.Errorf("jsonSubset(%s, %s) = %v, want %v", tt.want, tt.got, got, tt.subset)
+		}
+	}
 }

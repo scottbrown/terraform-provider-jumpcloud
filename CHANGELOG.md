@@ -1,3 +1,26 @@
+## 0.2.0 (Unreleased)
+
+BREAKING CHANGES:
+
+* resource/jumpcloud_application: Create, read, update, delete and list now use the v1 `/api/applications` endpoint. The v2 API has no CRUD endpoints for SSO applications. ([#37](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/37))
+
+ENHANCEMENTS:
+
+* resource/jumpcloud_user_group: Add `email`, `member_query`, `member_query_exemptions`, `member_suggestions_notify` and `attributes` (`sudo`, `posix_groups`, `ldap_groups`, `radius_reply`, `samba_enabled`). ([#33](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/33))
+* resource/jumpcloud_system_group: Add `email`, `member_query_exemptions`, `member_suggestions_notify` and `attributes`. ([#34](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/34))
+* data-source/jumpcloud_user_group, data-source/jumpcloud_system_group: Add `email`, `member_query` (user group) and `member_suggestions_notify`.
+* resource/jumpcloud_command: Add `description`, `time_to_live_seconds`, `schedule_year`, `files`, `command_runners`, `template` and `templating_required`. ([#35](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/35))
+* data-source/jumpcloud_command: Add `description`.
+* resource/jumpcloud_command_association: Document `password_manager_item` as a target type. ([#36](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/36))
+* resource/jumpcloud_application: Add `config`, `description`, `beta`, `learn_more` and `color`. Removing `logo` now deletes the custom logo. ([#37](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/37))
+* resource/jumpcloud_password_policy: Add `group_ids`. `precedence` is now applied with the `/passwordpolicies/precedence/set` endpoint. ([#38](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/38))
+
+BUG FIXES:
+
+* resource/jumpcloud_password_policy: Create and update now send the policy inside a `policy` object, as the API expects.
+* resource/jumpcloud_user_group: An unset `description` no longer shows drift after refresh.
+* resource/jumpcloud_user_group, resource/jumpcloud_system_group: An invalid `member_query` JSON value is now an error. It was silently ignored.
+
 ## 0.1.2 (December 4, 2026)
 
 BUG FIXES:

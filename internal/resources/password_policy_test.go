@@ -229,3 +229,39 @@ func TestPasswordPolicyResource_Lifecycle(t *testing.T) {
 	h.delete(state)
 	h.requireRemovedAfterDelete(state)
 }
+
+func TestPasswordPolicyResource_GroupsAndPrecedence(t *testing.T) {
+	h := newHarness[PasswordPolicyResourceModel](t, NewPasswordPolicyResource())
+
+	state := h.create(PasswordPolicyResourceModel{
+		Name:       types.StringValue("admins"),
+		Precedence: types.Int64Value(2),
+		GroupIDs:   []string{"ug-1", "ug-2"},
+	})
+	id := h.decode(state).ID.ValueString()
+
+	upstream := h.fake.Get("/passwordpolicies", id)
+	if upstream["precedence"] != float64(2) {
+		t.Errorf("expected upstream precedence 2 (set through the precedence endpoint), got %v", upstream["precedence"])
+	}
+	if groups, ok := upstream["groups"].([]any); !ok || len(groups) != 2 {
+		t.Errorf("expected 2 upstream groups, got %v", upstream["groups"])
+	}
+
+	read := h.read(state)
+	if !read.Raw.Equal(state.Raw) {
+		t.Errorf("read changed state (drift):\nbefore: %v\nafter:  %v", state.Raw, read.Raw)
+	}
+
+	state = h.update(read, PasswordPolicyResourceModel{
+		Name:       types.StringValue("admins"),
+		Precedence: types.Int64Value(1),
+	})
+	got := h.decode(h.read(state))
+	if got.Precedence.ValueInt64() != 1 {
+		t.Errorf("expected precedence 1 after update, got %d", got.Precedence.ValueInt64())
+	}
+	if got.GroupIDs != nil {
+		t.Errorf("expected group_ids to be null after removal, got %v", got.GroupIDs)
+	}
+}

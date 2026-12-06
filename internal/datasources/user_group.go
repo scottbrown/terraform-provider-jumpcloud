@@ -19,10 +19,13 @@ type UserGroupDataSource struct {
 }
 
 type UserGroupDataSourceModel struct {
-	ID               types.String `tfsdk:"id"`
-	Name             types.String `tfsdk:"name"`
-	Description      types.String `tfsdk:"description"`
-	MembershipMethod types.String `tfsdk:"membership_method"`
+	ID                      types.String `tfsdk:"id"`
+	Name                    types.String `tfsdk:"name"`
+	Description             types.String `tfsdk:"description"`
+	MembershipMethod        types.String `tfsdk:"membership_method"`
+	Email                   types.String `tfsdk:"email"`
+	MemberQuery             types.String `tfsdk:"member_query"`
+	MemberSuggestionsNotify types.Bool   `tfsdk:"member_suggestions_notify"`
 }
 
 func NewUserGroupDataSource() datasource.DataSource {
@@ -53,6 +56,18 @@ func (d *UserGroupDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 			},
 			"membership_method": schema.StringAttribute{
 				Description: "Membership method of the user group.",
+				Computed:    true,
+			},
+			"email": schema.StringAttribute{
+				Description: "The email address of the user group.",
+				Computed:    true,
+			},
+			"member_query": schema.StringAttribute{
+				Description: "JSON-encoded dynamic membership query of the user group.",
+				Computed:    true,
+			},
+			"member_suggestions_notify": schema.BoolAttribute{
+				Description: "Whether notification emails are sent for membership suggestions.",
 				Computed:    true,
 			},
 		},
@@ -110,6 +125,9 @@ func (d *UserGroupDataSource) Read(ctx context.Context, req datasource.ReadReque
 	if group.MembershipMethod != "" {
 		config.MembershipMethod = types.StringValue(group.MembershipMethod)
 	}
+	config.Email = types.StringValue(group.Email)
+	config.MemberQuery = memberQueryValue(group.MemberQuery)
+	config.MemberSuggestionsNotify = types.BoolValue(group.MemberSuggestionsNotify)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &config)...)
 }

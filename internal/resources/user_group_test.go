@@ -190,3 +190,90 @@ func TestUserGroupResource_APIErrors(t *testing.T) {
 	_, diags = h.importDiags("missing")
 	requireErrorDiag(t, "import", diags)
 }
+
+func TestUserGroupResource_DynamicGroupAndAttributes(t *testing.T) {
+	h := newHarness[UserGroupResourceModel](t, NewUserGroupResource())
+
+	model := UserGroupResourceModel{
+		Name:             types.StringValue("engineers"),
+		Email:            types.StringValue("eng@example.com"),
+		MembershipMethod: types.StringValue("DYNAMIC_AUTOMATED"),
+		// Key order differs from the API encoding to check that read keeps it.
+		MemberQuery: types.StringValue(`{"filters":["department:$eq:Engineering"],"queryType":"FilterQuery"}`),
+		MemberQueryExemptions: []graphObjectModel{
+			{ID: types.StringValue("user-1"), Type: types.StringValue("user")},
+		},
+		MemberSuggestionsNotify: types.BoolValue(true),
+		Attributes: &userGroupAttributesModel{
+			Sudo:         &sudoModel{Enabled: types.BoolValue(true), WithoutPassword: types.BoolValue(false)},
+			PosixGroups:  []posixGroupModel{{ID: types.Int64Value(5001), Name: types.StringValue("eng")}},
+			LdapGroups:   []string{"eng-ldap"},
+			RadiusReply:  []radiusReplyModel{{Name: types.StringValue("Filter-Id"), Value: types.StringValue("eng")}},
+			SambaEnabled: types.BoolValue(false),
+		},
+	}
+
+	state := h.create(model)
+	id := h.decode(state).ID.ValueString()
+
+	upstream := h.fake.Get("/usergroups", id)
+	if upstream["email"] != "eng@example.com" {
+		t.Errorf("expected upstream email, got %v", upstream["email"])
+	}
+	if upstream["memberSuggestionsNotify"] != true {
+		t.Errorf("expected upstream memberSuggestionsNotify true, got %v", upstream["memberSuggestionsNotify"])
+	}
+	attrs, ok := upstream["attributes"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected upstream attributes object, got %T", upstream["attributes"])
+	}
+	for _, key := range []string{"sudo", "posixGroups", "ldapGroups", "radius", "sambaEnabled"} {
+		if _, ok := attrs[key]; !ok {
+			t.Errorf("expected upstream attributes.%s", key)
+		}
+	}
+
+	read := h.read(state)
+	if !read.Raw.Equal(state.Raw) {
+		t.Errorf("read changed state (drift):\nbefore: %v\nafter:  %v", state.Raw, read.Raw)
+	}
+
+	// Remove the dynamic settings and attributes.
+	state = h.update(read, UserGroupResourceModel{
+		Name:                    types.StringValue("engineers"),
+		MembershipMethod:        types.StringValue("STATIC"),
+		MemberSuggestionsNotify: types.BoolValue(false),
+	})
+	got := h.decode(h.read(state))
+	if got.Attributes != nil {
+		t.Errorf("expected attributes to be null, got %+v", got.Attributes)
+	}
+	if !got.MemberQuery.IsNull() || !got.Email.IsNull() || got.MemberQueryExemptions != nil {
+		t.Errorf("expected member_query, email and exemptions to be null, got %+v", got)
+	}
+
+	imported := h.decode(h.importState(id))
+	if imported.Name.ValueString() != "engineers" {
+		t.Errorf("expected imported name 'engineers', got %q", imported.Name.ValueString())
+	}
+}
+
+func TestUserGroupResource_InvalidMemberQuery(t *testing.T) {
+	h := newHarness[UserGroupResourceModel](t, NewUserGroupResource())
+	requireErrorDiag(t, "create", h.createDiags(UserGroupResourceModel{
+		Name:        types.StringValue("g"),
+		MemberQuery: types.StringValue("not json"),
+	}))
+}
+
+func TestUserGroupResource_EmptyAttributesBlockIsKept(t *testing.T) {
+	h := newHarness[UserGroupResourceModel](t, NewUserGroupResource())
+	state := h.create(UserGroupResourceModel{
+		Name:       types.StringValue("g"),
+		Attributes: &userGroupAttributesModel{SambaEnabled: types.BoolNull()},
+	})
+	read := h.read(state)
+	if !read.Raw.Equal(state.Raw) {
+		t.Errorf("read changed state (drift):\nbefore: %v\nafter:  %v", state.Raw, read.Raw)
+	}
+}

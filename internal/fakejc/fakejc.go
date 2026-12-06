@@ -136,7 +136,6 @@ func (s *Server) Fail(method, prefix string, status int) {
 
 func (s *Server) registerJumpCloudCollections() {
 	plain := []string{
-		"/applications",
 		"/approvalflows",
 		"/authn/policies",
 		"/iplists",
@@ -154,6 +153,10 @@ func (s *Server) registerJumpCloudCollections() {
 
 	s.collections = append(s.collections,
 		&collection{
+			path:       "/applications",
+			encodeList: func(items []Item) any { return Item{"totalCount": len(items), "results": items} },
+		},
+		&collection{
 			path:       "/commands",
 			encodeList: func(items []Item) any { return Item{"totalCount": len(items), "results": items} },
 		},
@@ -166,12 +169,42 @@ func (s *Server) registerJumpCloudCollections() {
 		},
 		wrapped("/reports/scheduled", "scheduledReport", "scheduledReports"),
 		&collection{
-			path:       "/passwordpolicies",
-			encodeItem: func(item Item) any { return Item{"objectId": item["id"], "policy": item} },
+			// Create and update send {"groupIds": [...], "policy": {...}}.
+			// Responses are {"objectId": ..., "policy": {...}, "groups": [...]}.
+			path: "/passwordpolicies",
+			decodeItem: func(body Item) Item {
+				item, ok := body["policy"].(Item)
+				if !ok {
+					item = Item{}
+				}
+				var groups []any
+				if ids, ok := body["groupIds"].([]any); ok {
+					for _, id := range ids {
+						groups = append(groups, Item{"groupId": id})
+					}
+				}
+				if groups != nil {
+					item["groups"] = groups
+				}
+				// Precedence changes only through /passwordpolicies/precedence/set,
+				// so tests exercise that endpoint.
+				delete(item, "precedence")
+				return item
+			},
+			encodeItem: func(item Item) any {
+				policy := copyItem(item)
+				delete(policy, "groups")
+				resp := Item{"objectId": item["id"], "policy": policy}
+				if groups, ok := item["groups"]; ok {
+					resp["groups"] = groups
+				}
+				return resp
+			},
 			encodeList: func(items []Item) any {
 				results := make([]Item, len(items))
 				for i, item := range items {
 					r := copyItem(item)
+					delete(r, "groups")
 					r["objectId"] = item["id"]
 					results[i] = r
 				}
@@ -215,6 +248,11 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if path == "/passwordpolicies/precedence/set" && r.Method == http.MethodPut {
+		s.setPasswordPolicyPrecedence(w, r)
+		return
+	}
+
 	body, err := decodeBody(r)
 	if err != nil {
 		writeError(w, http.StatusBadRequest)
@@ -223,6 +261,11 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 
 	if item, ok := s.singletons[path]; ok {
 		s.serveSingleton(w, r, path, item, body)
+		return
+	}
+
+	if rest, ok := strings.CutSuffix(path, "/logo"); ok && r.Method == http.MethodDelete {
+		s.deleteField(w, rest, "logo")
 		return
 	}
 
@@ -243,6 +286,47 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	writeError(w, http.StatusNotFound)
+}
+
+// setPasswordPolicyPrecedence handles PUT /passwordpolicies/precedence/set,
+// whose body is an array of {"objectId", "precedence"}.
+func (s *Server) setPasswordPolicyPrecedence(w http.ResponseWriter, r *http.Request) {
+	var entries []struct {
+		ObjectID   string `json:"objectId"`
+		Precedence int    `json:"precedence"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&entries); err != nil {
+		writeError(w, http.StatusBadRequest)
+		return
+	}
+	for _, e := range entries {
+		item, ok := s.items["/passwordpolicies"][e.ObjectID]
+		if !ok {
+			writeError(w, http.StatusNotFound)
+			return
+		}
+		item["precedence"] = float64(e.Precedence)
+	}
+	writeJSON(w, http.StatusOK, Item{})
+}
+
+// deleteField removes field from the item at itemPath, for sub-resource
+// DELETE endpoints such as /applications/{id}/logo.
+func (s *Server) deleteField(w http.ResponseWriter, itemPath, field string) {
+	for _, c := range s.collections {
+		id, ok := strings.CutPrefix(itemPath, c.path+"/")
+		if !ok {
+			continue
+		}
+		item, ok := s.items[c.path][id]
+		if !ok {
+			break
+		}
+		delete(item, field)
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	writeError(w, http.StatusNotFound)
 }
 
