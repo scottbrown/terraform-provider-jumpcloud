@@ -32,15 +32,17 @@ var dataSourceCases = []dataSourceCase{
 	{
 		name: "user group", newDS: NewUserGroupDataSource, typeName: "jumpcloud_user_group",
 		collection: "/usergroups", nameAttr: "name",
-		seed: fakejc.Item{"name": "engineers", "description": "Engineering", "membershipMethod": "STATIC"},
-		want: map[string]string{"name": "engineers", "description": "Engineering", "membership_method": "STATIC"},
+		seed: fakejc.Item{"name": "engineers", "description": "Engineering", "membershipMethod": "DYNAMIC_AUTOMATED",
+			"email": "eng@example.com", "memberQuery": fakejc.Item{"queryType": "FilterQuery", "filters": []any{"department:$eq:Engineering"}}},
+		want: map[string]string{"name": "engineers", "description": "Engineering", "membership_method": "DYNAMIC_AUTOMATED",
+			"email": "eng@example.com", "member_query": `{"queryType":"FilterQuery","filters":["department:$eq:Engineering"]}`},
 	},
 	{
 		name: "system group", newDS: NewSystemGroupDataSource, typeName: "jumpcloud_system_group",
 		collection: "/systemgroups", nameAttr: "name",
 		seed: fakejc.Item{"name": "servers", "description": "Linux servers", "membershipMethod": "DYNAMIC_AUTOMATED",
-			"memberQuery": fakejc.Item{"queryType": "FilterQuery", "filters": []any{"os:$eq:Ubuntu"}}},
-		want: map[string]string{"name": "servers", "membership_method": "DYNAMIC_AUTOMATED"},
+			"memberQuery": fakejc.Item{"queryType": "FilterQuery", "filters": []any{"os:$eq:Ubuntu"}}, "email": "ops@example.com"},
+		want: map[string]string{"name": "servers", "membership_method": "DYNAMIC_AUTOMATED", "email": "ops@example.com"},
 	},
 	{
 		name: "policy group", newDS: NewPolicyGroupDataSource, typeName: "jumpcloud_policy_group",
@@ -87,8 +89,8 @@ var dataSourceCases = []dataSourceCase{
 	{
 		name: "command", newDS: NewCommandDataSource, typeName: "jumpcloud_command",
 		collection: "/commands",
-		seed:       fakejc.Item{"name": "uptime", "command": "uptime\n", "commandType": "linux", "user": "root", "shell": "bash"},
-		want:       map[string]string{"name": "uptime", "command_type": "linux"},
+		seed:       fakejc.Item{"name": "uptime", "command": "uptime\n", "commandType": "linux", "user": "root", "shell": "bash", "description": "Show uptime"},
+		want:       map[string]string{"name": "uptime", "command_type": "linux", "description": "Show uptime"},
 	},
 	{
 		name: "policy", newDS: NewPolicyDataSource, typeName: "jumpcloud_policy",

@@ -42,11 +42,40 @@ type PasswordPolicy struct {
 	EnableRecoveryEmail                    bool   `json:"enableRecoveryEmail,omitempty"`
 	DisplayComplexityOnResetScreen         bool   `json:"displayComplexityOnResetScreen,omitempty"`
 	Precedence                             int    `json:"precedence,omitempty"`
+
+	// GroupIDs are the user groups that the policy applies to. They are sent
+	// as groupIds next to the policy, not inside it.
+	GroupIDs []string `json:"-"`
+}
+
+// passwordPolicyRequest is the body of a create or update request.
+type passwordPolicyRequest struct {
+	GroupIDs []string        `json:"groupIds,omitempty"`
+	Policy   *PasswordPolicy `json:"policy"`
 }
 
 type passwordPolicyGetResponse struct {
 	ObjectID string         `json:"objectId"`
 	Policy   PasswordPolicy `json:"policy"`
+	Groups   []struct {
+		GroupID string `json:"groupId"`
+		Name    string `json:"name"`
+	} `json:"groups"`
+}
+
+func (r *passwordPolicyGetResponse) toPolicy() *PasswordPolicy {
+	result := r.Policy
+	result.ID = r.ObjectID
+	for _, g := range r.Groups {
+		result.GroupIDs = append(result.GroupIDs, g.GroupID)
+	}
+	return &result
+}
+
+// PasswordPolicyPrecedence sets the precedence of one password policy.
+type PasswordPolicyPrecedence struct {
+	ObjectID   string `json:"objectId"`
+	Precedence int    `json:"precedence"`
 }
 
 type passwordPolicyListResponse struct {
@@ -61,13 +90,12 @@ type passwordPolicyListResponse struct {
 
 func (c *Client) CreatePasswordPolicy(ctx context.Context, policy *PasswordPolicy) (*PasswordPolicy, error) {
 	var resp passwordPolicyGetResponse
-	err := c.do(ctx, "POST", "/passwordpolicies", policy, &resp)
+	body := passwordPolicyRequest{GroupIDs: policy.GroupIDs, Policy: policy}
+	err := c.do(ctx, "POST", "/passwordpolicies", body, &resp)
 	if err != nil {
 		return nil, fmt.Errorf("creating password policy: %w", err)
 	}
-	result := resp.Policy
-	result.ID = resp.ObjectID
-	return &result, nil
+	return resp.toPolicy(), nil
 }
 
 func (c *Client) GetPasswordPolicy(ctx context.Context, id string) (*PasswordPolicy, error) {
@@ -76,20 +104,44 @@ func (c *Client) GetPasswordPolicy(ctx context.Context, id string) (*PasswordPol
 	if err != nil {
 		return nil, fmt.Errorf("getting password policy: %w", err)
 	}
-	result := resp.Policy
-	result.ID = resp.ObjectID
-	return &result, nil
+	return resp.toPolicy(), nil
 }
 
 func (c *Client) UpdatePasswordPolicy(ctx context.Context, id string, policy *PasswordPolicy) (*PasswordPolicy, error) {
 	var resp passwordPolicyGetResponse
-	err := c.do(ctx, "PUT", "/passwordpolicies/"+id, policy, &resp)
+	body := passwordPolicyRequest{GroupIDs: policy.GroupIDs, Policy: policy}
+	err := c.do(ctx, "PUT", "/passwordpolicies/"+id, body, &resp)
 	if err != nil {
 		return nil, fmt.Errorf("updating password policy: %w", err)
 	}
-	result := resp.Policy
-	result.ID = resp.ObjectID
-	return &result, nil
+	return resp.toPolicy(), nil
+}
+
+// SetPasswordPolicyPrecedence updates the precedence of password policies.
+func (c *Client) SetPasswordPolicyPrecedence(ctx context.Context, precedences []PasswordPolicyPrecedence) error {
+	err := c.do(ctx, "PUT", "/passwordpolicies/precedence/set", precedences, nil)
+	if err != nil {
+		return fmt.Errorf("setting password policy precedence: %w", err)
+	}
+	return nil
+}
+
+// GetPasswordPolicyForUser returns the password policy that applies to a user.
+func (c *Client) GetPasswordPolicyForUser(ctx context.Context, userID string) (*PasswordPolicy, error) {
+	var resp passwordPolicyGetResponse
+	if err := c.do(ctx, "GET", "/passwordpolicies/user/"+userID, nil, &resp); err != nil {
+		return nil, fmt.Errorf("getting password policy for user: %w", err)
+	}
+	return resp.toPolicy(), nil
+}
+
+// GetPasswordPolicyForUserGroup returns the password policy that applies to a user group.
+func (c *Client) GetPasswordPolicyForUserGroup(ctx context.Context, groupID string) (*PasswordPolicy, error) {
+	var resp passwordPolicyGetResponse
+	if err := c.do(ctx, "GET", "/passwordpolicies/usergroup/"+groupID, nil, &resp); err != nil {
+		return nil, fmt.Errorf("getting password policy for user group: %w", err)
+	}
+	return resp.toPolicy(), nil
 }
 
 func (c *Client) DeletePasswordPolicy(ctx context.Context, id string) error {

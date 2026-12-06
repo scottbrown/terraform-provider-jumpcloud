@@ -32,3 +32,16 @@ resource "jumpcloud_application" "wiki" {
     token    = var.wiki_scim_token
   }
 }
+
+# Catalog SAML connector configured through config
+resource "jumpcloud_application" "custom" {
+  name          = "custom-saml"
+  display_label = "Custom SAML App"
+  description   = "Internal SAML application"
+  learn_more    = "https://docs.example.com/sso"
+
+  config = jsonencode({
+    acsUrl     = { value = "https://custom.example.com/saml/acs" }
+    spEntityId = { value = "https://custom.example.com/saml/metadata" }
+  })
+}

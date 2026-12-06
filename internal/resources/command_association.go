@@ -57,14 +57,14 @@ func (r *CommandAssociationResource) Schema(_ context.Context, _ resource.Schema
 				},
 			},
 			"target_id": schema.StringAttribute{
-				Description: "The ID of the target system or system group.",
+				Description: "The ID of the target system, system group, or password manager item.",
 				Required:    true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
 			},
 			"target_type": schema.StringAttribute{
-				Description: "The type of target: system or system_group.",
+				Description: "The type of target: system, system_group, or password_manager_item.",
 				Required:    true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),

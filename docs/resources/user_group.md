@@ -13,10 +13,43 @@ Manages a JumpCloud user group.
 ## Example Usage
 
 ```terraform
+# Static user group
 resource "jumpcloud_user_group" "example" {
   name              = "Engineering"
   description       = "Engineering team members"
+  email             = "engineering@example.com"
   membership_method = "STATIC"
+}
+
+# Dynamic user group with sudo, POSIX, LDAP and RADIUS attributes
+resource "jumpcloud_user_group" "sre" {
+  name              = "SRE"
+  membership_method = "DYNAMIC_AUTOMATED"
+
+  member_query = jsonencode({
+    queryType = "FilterQuery"
+    filters   = ["department:$eq:SRE"]
+  })
+
+  member_query_exemptions = [
+    { id = "5f0c1b2a3d4e5f6a7b8c9d0e", type = "user" },
+  ]
+  member_suggestions_notify = true
+
+  attributes = {
+    sudo = {
+      enabled          = true
+      without_password = false
+    }
+    posix_groups = [
+      { id = 5001, name = "sre" },
+    ]
+    ldap_groups = ["sre"]
+    radius_reply = [
+      { name = "Filter-Id", value = "sre" },
+    ]
+    samba_enabled = true
+  }
 }
 ```
 
@@ -29,12 +62,64 @@ resource "jumpcloud_user_group" "example" {
 
 ### Optional
 
+- `attributes` (Attributes) Graph attributes that apply when the group is bound to a resource. (see [below for nested schema](#nestedatt--attributes))
 - `description` (String) The description of the user group.
-- `membership_method` (String) Membership method: STATIC, DYNAMIC_REVIEW_REQUIRED, or DYNAMIC_AUTOMATED.
+- `email` (String) The email address of the user group.
+- `member_query` (String) JSON-encoded dynamic membership query, for example `{"queryType":"FilterQuery","filters":["department:$eq:Engineering"]}`. Required when membership_method is DYNAMIC_REVIEW_REQUIRED or DYNAMIC_AUTOMATED.
+- `member_query_exemptions` (Attributes Set) Objects that are exempt from the dynamic membership query. (see [below for nested schema](#nestedatt--member_query_exemptions))
+- `member_suggestions_notify` (Boolean) Send notification emails for membership suggestions. Defaults to false.
+- `membership_method` (String) Membership method: NOTSET, STATIC, DYNAMIC_REVIEW_REQUIRED, or DYNAMIC_AUTOMATED.
 
 ### Read-Only
 
 - `id` (String) The ID of the user group.
+
+<a id="nestedatt--attributes"></a>
+### Nested Schema for `attributes`
+
+Optional:
+
+- `ldap_groups` (List of String) Names of LDAP groups to provision on a bound LDAP instance.
+- `posix_groups` (Attributes List) POSIX groups to provision on bound resources. (see [below for nested schema](#nestedatt--attributes--posix_groups))
+- `radius_reply` (Attributes List) RADIUS reply attributes returned in Access-Accept messages. (see [below for nested schema](#nestedatt--attributes--radius_reply))
+- `samba_enabled` (Boolean) Enable Samba attributes for LDAP users.
+- `sudo` (Attributes) Administrator (sudo) permissions on bound systems. (see [below for nested schema](#nestedatt--attributes--sudo))
+
+<a id="nestedatt--attributes--posix_groups"></a>
+### Nested Schema for `attributes.posix_groups`
+
+Required:
+
+- `id` (Number) The POSIX group ID (GID).
+- `name` (String) The POSIX group name.
+
+
+<a id="nestedatt--attributes--radius_reply"></a>
+### Nested Schema for `attributes.radius_reply`
+
+Required:
+
+- `name` (String) The RADIUS attribute name.
+- `value` (String) The RADIUS attribute value.
+
+
+<a id="nestedatt--attributes--sudo"></a>
+### Nested Schema for `attributes.sudo`
+
+Required:
+
+- `enabled` (Boolean) Grant sudo.
+- `without_password` (Boolean) Allow sudo without a password. Requires enabled to be true.
+
+
+
+<a id="nestedatt--member_query_exemptions"></a>
+### Nested Schema for `member_query_exemptions`
+
+Required:
+
+- `id` (String) The ID of the exempt object.
+- `type` (String) The type of the exempt object, for example user.
 
 ## Import
 

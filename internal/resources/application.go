@@ -5,7 +5,11 @@ package resources
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -31,6 +35,11 @@ type ApplicationResourceModel struct {
 	Logo         types.Object `tfsdk:"logo"`
 	SSO          types.Object `tfsdk:"sso"`
 	Provision    types.Object `tfsdk:"provision"`
+	Config       types.String `tfsdk:"config"`
+	Description  types.String `tfsdk:"description"`
+	Beta         types.Bool   `tfsdk:"beta"`
+	LearnMore    types.String `tfsdk:"learn_more"`
+	Color        types.String `tfsdk:"color"`
 }
 
 func NewApplicationResource() resource.Resource {
@@ -142,6 +151,31 @@ func (r *ApplicationResource) Schema(_ context.Context, _ resource.SchemaRequest
 					},
 				},
 			},
+			"config": schema.StringAttribute{
+				Description: "JSON-encoded connector settings, for example " +
+					"`{\"acsUrl\":{\"value\":\"https://sp.example.com/acs\"}}`. " +
+					"The API returns extra metadata (labels, tooltips) for each setting. " +
+					"Read compares only the keys set in this attribute, so the extra metadata does not cause drift.",
+				Optional: true,
+			},
+			"description": schema.StringAttribute{
+				Description: "The description of the application.",
+				Optional:    true,
+			},
+			"beta": schema.BoolAttribute{
+				Description: "Whether the application is marked as beta. Defaults to false.",
+				Optional:    true,
+				Computed:    true,
+				Default:     booldefault.StaticBool(false),
+			},
+			"learn_more": schema.StringAttribute{
+				Description: "URL of the documentation for the application.",
+				Optional:    true,
+			},
+			"color": schema.StringAttribute{
+				Description: "Display color of the application in the user portal.",
+				Optional:    true,
+			},
 		},
 	}
 }
@@ -165,7 +199,11 @@ func (r *ApplicationResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 
-	app := r.modelToAPI(ctx, &plan)
+	app, diags := r.modelToAPI(ctx, &plan)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	created, err := r.client.CreateApplication(ctx, app)
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating application", err.Error())
@@ -210,11 +248,24 @@ func (r *ApplicationResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
-	app := r.modelToAPI(ctx, &plan)
+	app, diags := r.modelToAPI(ctx, &plan)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	updated, err := r.client.UpdateApplication(ctx, state.ID.ValueString(), app)
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating application", err.Error())
 		return
+	}
+
+	// PUT does not clear a custom logo, so remove it when the logo is removed from the configuration.
+	if plan.Logo.IsNull() && !state.Logo.IsNull() {
+		if err := r.client.DeleteApplicationLogo(ctx, state.ID.ValueString()); err != nil {
+			resp.Diagnostics.AddError("Error removing application logo", err.Error())
+			return
+		}
+		updated.Logo = nil
 	}
 
 	r.apiToModel(updated, &plan)
@@ -248,9 +299,23 @@ func (r *ApplicationResource) ImportState(ctx context.Context, req resource.Impo
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-func (r *ApplicationResource) modelToAPI(ctx context.Context, model *ApplicationResourceModel) *client.Application {
+func (r *ApplicationResource) modelToAPI(ctx context.Context, model *ApplicationResourceModel) (*client.Application, diag.Diagnostics) {
+	var diags diag.Diagnostics
 	app := &client.Application{
-		Name: model.Name.ValueString(),
+		Name:        model.Name.ValueString(),
+		Description: model.Description.ValueString(),
+		Beta:        model.Beta.ValueBool(),
+		LearnMore:   model.LearnMore.ValueString(),
+		Color:       model.Color.ValueString(),
+	}
+
+	if !model.Config.IsNull() && !model.Config.IsUnknown() {
+		var cfg map[string]any
+		if err := json.Unmarshal([]byte(model.Config.ValueString()), &cfg); err != nil {
+			diags.AddAttributeError(path.Root("config"), "Invalid config", "config must be a JSON-encoded object: "+err.Error())
+			return nil, diags
+		}
+		app.Config = cfg
 	}
 
 	if !model.DisplayLabel.IsNull() && !model.DisplayLabel.IsUnknown() {
@@ -317,12 +382,17 @@ func (r *ApplicationResource) modelToAPI(ctx context.Context, model *Application
 		app.Provision = prov
 	}
 
-	return app
+	return app, diags
 }
 
 func (r *ApplicationResource) apiToModel(app *client.Application, model *ApplicationResourceModel) {
 	model.ID = types.StringValue(app.ID)
 	model.Name = types.StringValue(app.Name)
+	model.Description = optionalString(app.Description, model.Description)
+	model.LearnMore = optionalString(app.LearnMore, model.LearnMore)
+	model.Color = optionalString(app.Color, model.Color)
+	model.Beta = types.BoolValue(app.Beta)
+	model.Config = applicationConfigValue(app.Config, model.Config)
 
 	if app.DisplayLabel != "" {
 		model.DisplayLabel = types.StringValue(app.DisplayLabel)
@@ -446,4 +516,33 @@ func appProvisionAttrTypes() map[string]attr.Type {
 		"base_url": types.StringType,
 		"token":    types.StringType,
 	}
+}
+
+// applicationConfigValue returns the state value of config. When the prior
+// value is a subset of the API config (the API adds metadata such as labels
+// and tooltips), it keeps the prior value. Otherwise it returns the full API
+// config, so that a real change shows as drift.
+func applicationConfigValue(apiConfig map[string]any, prior types.String) types.String {
+	if prior.IsUnknown() {
+		prior = types.StringNull()
+	}
+	if prior.IsNull() {
+		// The config is not managed. Do not store the API metadata in state.
+		return prior
+	}
+	var priorValue any
+	if err := json.Unmarshal([]byte(prior.ValueString()), &priorValue); err == nil {
+		var apiValue any = map[string]any{}
+		if apiConfig != nil {
+			apiValue = normalizeJSON(apiConfig)
+		}
+		if jsonSubset(priorValue, apiValue) {
+			return prior
+		}
+	}
+	b, err := json.Marshal(apiConfig)
+	if err != nil {
+		return prior
+	}
+	return types.StringValue(string(b))
 }

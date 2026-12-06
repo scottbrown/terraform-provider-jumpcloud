@@ -38,6 +38,14 @@ type CommandResourceModel struct {
 	ScheduleRepeat types.String `tfsdk:"schedule_repeat"`
 	Timeout        types.String `tfsdk:"timeout"`
 	LaunchType     types.String `tfsdk:"launch_type"`
+
+	Description        types.String `tfsdk:"description"`
+	TimeToLiveSeconds  types.Int64  `tfsdk:"time_to_live_seconds"`
+	ScheduleYear       types.Int64  `tfsdk:"schedule_year"`
+	Files              []string     `tfsdk:"files"`
+	CommandRunners     []string     `tfsdk:"command_runners"`
+	Template           types.String `tfsdk:"template"`
+	TemplatingRequired types.Bool   `tfsdk:"templating_required"`
 }
 
 func NewCommandResource() resource.Resource {
@@ -109,6 +117,38 @@ func (r *CommandResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			"launch_type": schema.StringAttribute{
 				Description: "Launch type for the command.",
 				Optional:    true,
+			},
+			"description": schema.StringAttribute{
+				Description: "The description of the command.",
+				Optional:    true,
+			},
+			"time_to_live_seconds": schema.Int64Attribute{
+				Description: "Time in seconds that the command can wait in the queue before it times out.",
+				Optional:    true,
+			},
+			"schedule_year": schema.Int64Attribute{
+				Description: "The year in which a scheduled command launches.",
+				Optional:    true,
+			},
+			"files": schema.SetAttribute{
+				Description: "IDs of files to upload to the device with the command.",
+				Optional:    true,
+				ElementType: types.StringType,
+			},
+			"command_runners": schema.SetAttribute{
+				Description: "IDs of the command runner users that can run the command.",
+				Optional:    true,
+				ElementType: types.StringType,
+			},
+			"template": schema.StringAttribute{
+				Description: "The ID of the command template that the command was created from.",
+				Optional:    true,
+			},
+			"templating_required": schema.BoolAttribute{
+				Description: "Whether the command requires templating before it runs. Defaults to false.",
+				Optional:    true,
+				Computed:    true,
+				Default:     booldefault.StaticBool(false),
 			},
 		},
 	}
@@ -210,7 +250,12 @@ func (r *CommandResource) ImportState(ctx context.Context, req resource.ImportSt
 		return
 	}
 
-	var state CommandResourceModel
+	state := CommandResourceModel{
+		Description:       types.StringNull(),
+		TimeToLiveSeconds: types.Int64Null(),
+		ScheduleYear:      types.Int64Null(),
+		Template:          types.StringNull(),
+	}
 	state.ID = types.StringValue(cmd.ID)
 	r.apiToModel(cmd, &state)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
@@ -229,6 +274,14 @@ func (r *CommandResource) modelToAPI(model *CommandResourceModel) *client.Comman
 		ScheduleRepeat: model.ScheduleRepeat.ValueString(),
 		Timeout:        model.Timeout.ValueString(),
 		LaunchType:     model.LaunchType.ValueString(),
+
+		Description:        model.Description.ValueString(),
+		TimeToLiveSeconds:  model.TimeToLiveSeconds.ValueInt64(),
+		ScheduleYear:       model.ScheduleYear.ValueInt64(),
+		Files:              model.Files,
+		CommandRunners:     model.CommandRunners,
+		Template:           model.Template.ValueString(),
+		TemplatingRequired: model.TemplatingRequired.ValueBool(),
 	}
 }
 
@@ -260,4 +313,12 @@ func (r *CommandResource) apiToModel(cmd *client.Command, model *CommandResource
 	if cmd.LaunchType != "" {
 		model.LaunchType = types.StringValue(cmd.LaunchType)
 	}
+
+	model.Description = optionalString(cmd.Description, model.Description)
+	model.TimeToLiveSeconds = optionalInt64(cmd.TimeToLiveSeconds, model.TimeToLiveSeconds)
+	model.ScheduleYear = optionalInt64(cmd.ScheduleYear, model.ScheduleYear)
+	model.Files = optionalStrings(cmd.Files, model.Files)
+	model.CommandRunners = optionalStrings(cmd.CommandRunners, model.CommandRunners)
+	model.Template = optionalString(cmd.Template, model.Template)
+	model.TemplatingRequired = types.BoolValue(cmd.TemplatingRequired)
 }

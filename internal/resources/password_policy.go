@@ -55,6 +55,7 @@ type PasswordPolicyResourceModel struct {
 	EnableRecoveryEmail                    types.Bool   `tfsdk:"enable_recovery_email"`
 	DisplayComplexityOnResetScreen         types.Bool   `tfsdk:"display_complexity_on_reset_screen"`
 	Precedence                             types.Int64  `tfsdk:"precedence"`
+	GroupIDs                               []string     `tfsdk:"group_ids"`
 }
 
 func NewPasswordPolicyResource() resource.Resource {
@@ -198,8 +199,14 @@ func (r *PasswordPolicyResource) Schema(_ context.Context, _ resource.SchemaRequ
 				Optional:    true,
 			},
 			"precedence": schema.Int64Attribute{
-				Description: "Priority when multiple policies apply. Higher values take precedence.",
+				Description: "Priority when multiple policies apply to a user. " +
+					"The provider sets it with the password policy precedence endpoint after create and update.",
+				Optional: true,
+			},
+			"group_ids": schema.SetAttribute{
+				Description: "IDs of the user groups that the policy applies to.",
 				Optional:    true,
+				ElementType: types.StringType,
 			},
 		},
 	}
@@ -226,6 +233,9 @@ func (r *PasswordPolicyResource) Create(ctx context.Context, req resource.Create
 
 	policy := r.modelToAPI(&plan)
 	created, err := r.client.CreatePasswordPolicy(ctx, policy)
+	if err == nil {
+		created, err = r.applyPrecedence(ctx, &plan, created)
+	}
 	if err != nil {
 		resp.Diagnostics.AddError("Error creating password policy", err.Error())
 		return
@@ -272,6 +282,9 @@ func (r *PasswordPolicyResource) Update(ctx context.Context, req resource.Update
 
 	policy := r.modelToAPI(&plan)
 	updated, err := r.client.UpdatePasswordPolicy(ctx, state.ID.ValueString(), policy)
+	if err == nil {
+		updated, err = r.applyPrecedence(ctx, &plan, updated)
+	}
 	if err != nil {
 		resp.Diagnostics.AddError("Error updating password policy", err.Error())
 		return
@@ -307,6 +320,24 @@ func (r *PasswordPolicyResource) ImportState(ctx context.Context, req resource.I
 	state.ID = types.StringValue(policy.ID)
 	r.apiToModel(policy, &state)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// applyPrecedence sets the configured precedence with the precedence
+// endpoint when the API did not apply it from the policy body, and returns
+// the policy as the API now has it.
+func (r *PasswordPolicyResource) applyPrecedence(ctx context.Context, model *PasswordPolicyResourceModel, policy *client.PasswordPolicy) (*client.PasswordPolicy, error) {
+	if model.Precedence.IsNull() || model.Precedence.IsUnknown() {
+		return policy, nil
+	}
+	want := int(model.Precedence.ValueInt64())
+	if policy.Precedence == want {
+		return policy, nil
+	}
+	err := r.client.SetPasswordPolicyPrecedence(ctx, []client.PasswordPolicyPrecedence{{ObjectID: policy.ID, Precedence: want}})
+	if err != nil {
+		return nil, err
+	}
+	return r.client.GetPasswordPolicy(ctx, policy.ID)
 }
 
 func (r *PasswordPolicyResource) modelToAPI(model *PasswordPolicyResourceModel) *client.PasswordPolicy {
@@ -400,6 +431,7 @@ func (r *PasswordPolicyResource) modelToAPI(model *PasswordPolicyResourceModel) 
 	if !model.DisplayComplexityOnResetScreen.IsNull() {
 		policy.DisplayComplexityOnResetScreen = model.DisplayComplexityOnResetScreen.ValueBool()
 	}
+	policy.GroupIDs = model.GroupIDs
 	if !model.Precedence.IsNull() && !model.Precedence.IsUnknown() {
 		policy.Precedence = int(model.Precedence.ValueInt64())
 	}
@@ -493,6 +525,7 @@ func (r *PasswordPolicyResource) apiToModel(policy *client.PasswordPolicy, model
 	model.EnableRecoveryEmail = types.BoolValue(policy.EnableRecoveryEmail)
 	model.DisplayComplexityOnResetScreen = types.BoolValue(policy.DisplayComplexityOnResetScreen)
 
+	model.GroupIDs = optionalStrings(policy.GroupIDs, model.GroupIDs)
 	if policy.Precedence != 0 {
 		model.Precedence = types.Int64Value(int64(policy.Precedence))
 	} else {

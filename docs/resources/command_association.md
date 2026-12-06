@@ -26,8 +26,8 @@ resource "jumpcloud_command_association" "example" {
 ### Required
 
 - `command_id` (String) The ID of the command.
-- `target_id` (String) The ID of the target system or system group.
-- `target_type` (String) The type of target: system or system_group.
+- `target_id` (String) The ID of the target system, system group, or password manager item.
+- `target_type` (String) The type of target: system, system_group, or password_manager_item.
 
 ### Read-Only
 

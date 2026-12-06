@@ -14,19 +14,22 @@ Manages a JumpCloud password policy.
 
 ```terraform
 resource "jumpcloud_password_policy" "example" {
-  name                             = "Strong Password Policy"
-  min_length                       = 12
-  max_length                       = 128
-  needs_uppercase                  = true
-  needs_lowercase                  = true
-  needs_numeric                    = true
-  needs_symbolic                   = true
-  min_changes                      = 4
-  password_expiration_in_days      = 90
-  lockout_threshold                = 5
-  lockout_duration_in_seconds      = 300
-  days_before_expiration_to_notify = 14
-  precedence                       = 1
+  name                               = "Strong Password Policy"
+  enable_min_length                  = true
+  min_length                         = 12
+  needs_uppercase                    = true
+  needs_lowercase                    = true
+  needs_numeric                      = true
+  needs_symbolic                     = true
+  enable_password_expiration_in_days = true
+  password_expiration_in_days        = 90
+  enable_max_login_attempts          = true
+  max_login_attempts                 = 5
+  enable_lockout_time_in_seconds     = true
+  lockout_time_in_seconds            = 300
+  precedence                         = 1
+
+  group_ids = ["5f0c1b2a3d4e5f6a7b8c9d11"]
 }
 ```
 
@@ -53,6 +56,7 @@ resource "jumpcloud_password_policy" "example" {
 - `enable_password_expiration_in_days` (Boolean) Whether password expiration is enabled.
 - `enable_recovery_email` (Boolean) Whether recovery email is enabled.
 - `enable_reset_lockout_counter` (Boolean) Whether lockout counter reset is enabled.
+- `group_ids` (Set of String) IDs of the user groups that the policy applies to.
 - `lockout_time_in_seconds` (Number) Duration of account lockout in seconds.
 - `max_history` (Number) Number of previous passwords to remember.
 - `max_login_attempts` (Number) Number of failed attempts before account lockout.
@@ -64,7 +68,7 @@ resource "jumpcloud_password_policy" "example" {
 - `needs_symbolic` (Boolean) Whether the password must contain special characters.
 - `needs_uppercase` (Boolean) Whether the password must contain uppercase characters.
 - `password_expiration_in_days` (Number) Number of days until the password expires.
-- `precedence` (Number) Priority when multiple policies apply. Higher values take precedence.
+- `precedence` (Number) Priority when multiple policies apply to a user. The provider sets it with the password policy precedence endpoint after create and update.
 - `reset_lockout_counter_minutes` (Number) Minutes after which the lockout counter resets.
 
 ### Read-Only

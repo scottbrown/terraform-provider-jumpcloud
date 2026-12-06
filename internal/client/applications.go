@@ -17,6 +17,14 @@ type Application struct {
 	Logo         *ApplicationLogo         `json:"logo,omitempty"`
 	SSO          *ApplicationSSO          `json:"sso,omitempty"`
 	Provision    *ApplicationProvisioning `json:"provision,omitempty"`
+
+	// Config holds the connector-specific settings, for example
+	// config.acsUrl.value for a SAML connector.
+	Config      map[string]any `json:"config,omitempty"`
+	Description string         `json:"description,omitempty"`
+	Beta        bool           `json:"beta,omitempty"`
+	LearnMore   string         `json:"learnMore,omitempty"`
+	Color       string         `json:"color,omitempty"`
 }
 
 type ApplicationLogo struct {
@@ -70,6 +78,11 @@ func (a *Application) UnmarshalJSON(data []byte) error {
 		Provision *struct {
 			Type string `json:"type"`
 		} `json:"provision"`
+		Config      map[string]any `json:"config"`
+		Description string         `json:"description"`
+		Beta        bool           `json:"beta"`
+		LearnMore   string         `json:"learnMore"`
+		Color       string         `json:"color"`
 	}
 
 	if err := json.Unmarshal(data, &raw); err != nil {
@@ -82,6 +95,11 @@ func (a *Application) UnmarshalJSON(data []byte) error {
 	}
 	a.Name = raw.Name
 	a.DisplayLabel = raw.DisplayLabel
+	a.Config = raw.Config
+	a.Description = raw.Description
+	a.Beta = raw.Beta
+	a.LearnMore = raw.LearnMore
+	a.Color = raw.Color
 
 	if raw.SSO != nil {
 		a.SsoURL = raw.SSO.URL
@@ -109,7 +127,7 @@ func (a *Application) UnmarshalJSON(data []byte) error {
 
 func (c *Client) CreateApplication(ctx context.Context, app *Application) (*Application, error) {
 	var result Application
-	err := c.do(ctx, "POST", "/applications", app, &result)
+	err := c.doV1(ctx, "POST", "/applications", app, &result)
 	if err != nil {
 		return nil, fmt.Errorf("creating application: %w", err)
 	}
@@ -118,7 +136,7 @@ func (c *Client) CreateApplication(ctx context.Context, app *Application) (*Appl
 
 func (c *Client) GetApplication(ctx context.Context, id string) (*Application, error) {
 	var result Application
-	err := c.do(ctx, "GET", "/applications/"+id, nil, &result)
+	err := c.doV1(ctx, "GET", "/applications/"+id, nil, &result)
 	if err != nil {
 		return nil, fmt.Errorf("getting application: %w", err)
 	}
@@ -127,7 +145,7 @@ func (c *Client) GetApplication(ctx context.Context, id string) (*Application, e
 
 func (c *Client) UpdateApplication(ctx context.Context, id string, app *Application) (*Application, error) {
 	var result Application
-	err := c.do(ctx, "PUT", "/applications/"+id, app, &result)
+	err := c.doV1(ctx, "PUT", "/applications/"+id, app, &result)
 	if err != nil {
 		return nil, fmt.Errorf("updating application: %w", err)
 	}
@@ -135,21 +153,36 @@ func (c *Client) UpdateApplication(ctx context.Context, id string, app *Applicat
 }
 
 func (c *Client) DeleteApplication(ctx context.Context, id string) error {
-	err := c.do(ctx, "DELETE", "/applications/"+id, nil, nil)
+	err := c.doV1(ctx, "DELETE", "/applications/"+id, nil, nil)
 	if err != nil {
 		return fmt.Errorf("deleting application: %w", err)
 	}
 	return nil
 }
 
+type applicationListResponse struct {
+	TotalCount int           `json:"totalCount"`
+	Results    []Application `json:"results"`
+}
+
+// ListApplications lists SSO applications. Application CRUD is a v1 API.
 func (c *Client) ListApplications(ctx context.Context, params *PaginationParams) ([]Application, error) {
 	path := c.buildPaginatedPath("/applications", params)
-	var result []Application
-	err := c.do(ctx, "GET", path, nil, &result)
+	var result applicationListResponse
+	err := c.doV1(ctx, "GET", path, nil, &result)
 	if err != nil {
 		return nil, fmt.Errorf("listing applications: %w", err)
 	}
-	return result, nil
+	return result.Results, nil
+}
+
+// DeleteApplicationLogo removes the custom logo of an application.
+func (c *Client) DeleteApplicationLogo(ctx context.Context, id string) error {
+	err := c.do(ctx, "DELETE", fmt.Sprintf("/applications/%s/logo", id), nil, nil)
+	if err != nil {
+		return fmt.Errorf("deleting application logo: %w", err)
+	}
+	return nil
 }
 
 func (c *Client) GetApplicationAssociations(ctx context.Context, appID, targetType string) ([]ApplicationAssociation, error) {

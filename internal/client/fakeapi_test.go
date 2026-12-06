@@ -486,3 +486,25 @@ func TestClient_ReturnsAPIErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestPasswordPolicies_PrecedenceAndLookups(t *testing.T) {
+	ctx := context.Background()
+	fake := fakejc.New(t)
+	c := fake.Client()
+
+	created, err := c.CreatePasswordPolicy(ctx, &client.PasswordPolicy{Name: "p", GroupIDs: []string{"ug-1"}})
+	requireNoError(t, "create", err)
+	if len(created.GroupIDs) != 1 || created.GroupIDs[0] != "ug-1" {
+		t.Errorf("expected group ug-1, got %v", created.GroupIDs)
+	}
+	requireNoError(t, "set precedence", c.SetPasswordPolicyPrecedence(ctx,
+		[]client.PasswordPolicyPrecedence{{ObjectID: created.ID, Precedence: 3}}))
+	got, err := c.GetPasswordPolicy(ctx, created.ID)
+	requireNoError(t, "get", err)
+	if got.Precedence != 3 {
+		t.Errorf("expected precedence 3, got %d", got.Precedence)
+	}
+	if err := c.SetPasswordPolicyPrecedence(ctx, []client.PasswordPolicyPrecedence{{ObjectID: "missing", Precedence: 1}}); err == nil {
+		t.Error("expected an error for an unknown policy")
+	}
+}

@@ -27,6 +27,7 @@ type CommandDataSourceModel struct {
 	Sudo        types.Bool   `tfsdk:"sudo"`
 	Shell       types.String `tfsdk:"shell"`
 	Trigger     types.String `tfsdk:"trigger"`
+	Description types.String `tfsdk:"description"`
 }
 
 func NewCommandDataSource() datasource.DataSource {
@@ -73,6 +74,10 @@ func (d *CommandDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 				Description: "Trigger type.",
 				Computed:    true,
 			},
+			"description": schema.StringAttribute{
+				Description: "The description of the command.",
+				Computed:    true,
+			},
 		},
 	}
 }
@@ -107,6 +112,7 @@ func (d *CommandDataSource) Read(ctx context.Context, req datasource.ReadRequest
 	config.CommandType = types.StringValue(cmd.CommandType)
 	config.User = types.StringValue(cmd.User)
 	config.Sudo = types.BoolValue(cmd.Sudo)
+	config.Description = types.StringValue(cmd.Description)
 	if cmd.Shell != "" {
 		config.Shell = types.StringValue(cmd.Shell)
 	}

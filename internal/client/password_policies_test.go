@@ -50,11 +50,14 @@ func TestCreatePasswordPolicy(t *testing.T) {
 		if r.Method != "POST" || r.URL.Path != "/passwordpolicies" {
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
 		}
-		var body PasswordPolicy
+		var body passwordPolicyRequest
 		_ = json.NewDecoder(r.Body).Decode(&body)
+		if body.Policy == nil {
+			t.Fatal("expected the policy to be sent in a policy object")
+		}
 		_ = json.NewEncoder(w).Encode(passwordPolicyGetResponse{
 			ObjectID: "new-id",
-			Policy:   body,
+			Policy:   *body.Policy,
 		})
 	}))
 
@@ -168,5 +171,26 @@ func TestGetPasswordPolicyByName_NotFound(t *testing.T) {
 	_, err := c.GetPasswordPolicyByName(context.Background(), "Missing")
 	if err == nil {
 		t.Fatal("expected error, got nil")
+	}
+}
+
+func TestGetPasswordPolicyForUserAndGroup(t *testing.T) {
+	c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || (r.URL.Path != "/passwordpolicies/user/u1" && r.URL.Path != "/passwordpolicies/usergroup/g1") {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+		_, _ = w.Write([]byte(`{"objectId":"pp-1","policy":{"name":"strong"},"groups":[{"groupId":"g1","name":"eng"}]}`))
+	}))
+	for name, get := range map[string]func() (*PasswordPolicy, error){
+		"user":       func() (*PasswordPolicy, error) { return c.GetPasswordPolicyForUser(context.Background(), "u1") },
+		"user group": func() (*PasswordPolicy, error) { return c.GetPasswordPolicyForUserGroup(context.Background(), "g1") },
+	} {
+		p, err := get()
+		if err != nil {
+			t.Fatalf("%s: unexpected error: %v", name, err)
+		}
+		if p.ID != "pp-1" || p.Name != "strong" || len(p.GroupIDs) != 1 || p.GroupIDs[0] != "g1" {
+			t.Errorf("%s: unexpected policy %+v", name, p)
+		}
 	}
 }

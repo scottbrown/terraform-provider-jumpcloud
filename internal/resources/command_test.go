@@ -205,3 +205,57 @@ func TestCommandResource_Lifecycle(t *testing.T) {
 	h.delete(state)
 	h.requireRemovedAfterDelete(state)
 }
+
+func TestCommandResource_AdditionalFields(t *testing.T) {
+	h := newHarness[CommandResourceModel](t, NewCommandResource())
+
+	state := h.create(CommandResourceModel{
+		Name:               types.StringValue("deploy"),
+		Command:            types.StringValue("./deploy.sh\n"),
+		CommandType:        types.StringValue("linux"),
+		Description:        types.StringValue("Deploys the app"),
+		TimeToLiveSeconds:  types.Int64Value(3600),
+		ScheduleYear:       types.Int64Value(2027),
+		Files:              []string{"file-1", "file-2"},
+		CommandRunners:     []string{"runner-1"},
+		Template:           types.StringValue("tmpl-1"),
+		TemplatingRequired: types.BoolValue(true),
+	})
+	id := h.decode(state).ID.ValueString()
+
+	upstream := h.fake.Get("/commands", id)
+	want := map[string]any{
+		"description":        "Deploys the app",
+		"timeToLiveSeconds":  float64(3600),
+		"scheduleYear":       float64(2027),
+		"template":           "tmpl-1",
+		"templatingRequired": true,
+	}
+	for k, v := range want {
+		if upstream[k] != v {
+			t.Errorf("expected upstream %s=%v, got %v", k, v, upstream[k])
+		}
+	}
+	if files, ok := upstream["files"].([]any); !ok || len(files) != 2 {
+		t.Errorf("expected 2 upstream files, got %v", upstream["files"])
+	}
+	if runners, ok := upstream["commandRunners"].([]any); !ok || len(runners) != 1 {
+		t.Errorf("expected 1 upstream command runner, got %v", upstream["commandRunners"])
+	}
+
+	read := h.read(state)
+	if !read.Raw.Equal(state.Raw) {
+		t.Errorf("read changed state (drift):\nbefore: %v\nafter:  %v", state.Raw, read.Raw)
+	}
+
+	state = h.update(read, CommandResourceModel{
+		Name:        types.StringValue("deploy"),
+		Command:     types.StringValue("./deploy.sh\n"),
+		CommandType: types.StringValue("linux"),
+	})
+	got := h.decode(h.read(state))
+	if !got.Description.IsNull() || !got.TimeToLiveSeconds.IsNull() || !got.ScheduleYear.IsNull() ||
+		got.Files != nil || got.CommandRunners != nil || !got.Template.IsNull() || got.TemplatingRequired.ValueBool() {
+		t.Errorf("expected removed fields to be null or false, got %+v", got)
+	}
+}

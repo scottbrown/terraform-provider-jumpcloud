@@ -5,7 +5,6 @@ package datasources
 
 import (
 	"context"
-	"encoding/json"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -20,11 +19,13 @@ type SystemGroupDataSource struct {
 }
 
 type SystemGroupDataSourceModel struct {
-	ID               types.String `tfsdk:"id"`
-	Name             types.String `tfsdk:"name"`
-	Description      types.String `tfsdk:"description"`
-	MembershipMethod types.String `tfsdk:"membership_method"`
-	MemberQuery      types.String `tfsdk:"member_query"`
+	ID                      types.String `tfsdk:"id"`
+	Name                    types.String `tfsdk:"name"`
+	Description             types.String `tfsdk:"description"`
+	MembershipMethod        types.String `tfsdk:"membership_method"`
+	MemberQuery             types.String `tfsdk:"member_query"`
+	Email                   types.String `tfsdk:"email"`
+	MemberSuggestionsNotify types.Bool   `tfsdk:"member_suggestions_notify"`
 }
 
 func NewSystemGroupDataSource() datasource.DataSource {
@@ -59,6 +60,14 @@ func (d *SystemGroupDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 			},
 			"member_query": schema.StringAttribute{
 				Description: "JSON-encoded dynamic membership query.",
+				Computed:    true,
+			},
+			"email": schema.StringAttribute{
+				Description: "The email address of the system group.",
+				Computed:    true,
+			},
+			"member_suggestions_notify": schema.BoolAttribute{
+				Description: "Whether notification emails are sent for membership suggestions.",
 				Computed:    true,
 			},
 		},
@@ -125,16 +134,9 @@ func (d *SystemGroupDataSource) Read(ctx context.Context, req datasource.ReadReq
 		config.MembershipMethod = types.StringNull()
 	}
 
-	if group.MemberQuery != nil && len(group.MemberQuery.Filters) > 0 {
-		mqJSON, err := json.Marshal(group.MemberQuery)
-		if err == nil {
-			config.MemberQuery = types.StringValue(string(mqJSON))
-		} else {
-			config.MemberQuery = types.StringNull()
-		}
-	} else {
-		config.MemberQuery = types.StringNull()
-	}
+	config.MemberQuery = memberQueryValue(group.MemberQuery)
+	config.Email = types.StringValue(group.Email)
+	config.MemberSuggestionsNotify = types.BoolValue(group.MemberSuggestionsNotify)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &config)...)
 }
