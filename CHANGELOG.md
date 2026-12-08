@@ -1,4 +1,4 @@
-## 0.1.3 (Unreleased)
+## 0.2.0 (December 8, 2026)
 
 BREAKING CHANGES:
 
@@ -13,7 +13,6 @@ BUG FIXES:
 * resource/jumpcloud_approval_flow: Creating or updating a flow no longer sets its duration to one day. The provider sent a hard-coded `P1D` whenever `fixed_duration` was true, which lengthened time-limited access on any edit. ([#64](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/64))
 * resource/jumpcloud_approval_flow: An update no longer drops the approvers, Slack DM setting, Slack configuration and device-level permission of a flow. The provider now reads the flow and sends those values back unchanged. ([#64](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/64))
 * resource/jumpcloud_approval_flow: Creating a flow without `approver_requirement` or `category` no longer fails with an unknown value after apply.
-
 * resource/jumpcloud_user_group: Reading or importing a group whose member query is a `Filter` list no longer fails with an unmarshalling error. The API returns each filter as a string; the client decoded them as objects. ([#63](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/63))
 
 ## 0.1.2 (December 4, 2026)
