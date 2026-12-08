@@ -5,6 +5,7 @@ ENHANCEMENTS:
 * resource/jumpcloud_user_group: Add `email`, `member_query`, `member_query_exemptions`, `member_suggestions_notify` and `attributes` (`sudo`, `posix_groups`, `ldap_groups`, `radius_reply`, `samba_enabled`). ([#33](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/33))
 * resource/jumpcloud_system_group: Add `email`, `member_query_exemptions`, `member_suggestions_notify` and `attributes`. ([#34](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/34))
 * data-source/jumpcloud_user_group, data-source/jumpcloud_system_group: Add `email` and `member_suggestions_notify`. The user group data source also gains `member_query`.
+* data-source/jumpcloud_application: Add `description`, `beta`, `learn_more`, `color` and `config`, the connector settings as a JSON object. ([#37](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/37))
 * resource/jumpcloud_command: Add `description`, `time_to_live_seconds`, `schedule_year`, `files` and `command_runners`. Each keeps the value JumpCloud holds when it is left out of the configuration. ([#35](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/35))
 * data-source/jumpcloud_command: Add `description`. ([#35](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/35))
 * resource/jumpcloud_command_association: Document `password_manager_item` as a target type. The resource already accepted it. ([#36](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/36))

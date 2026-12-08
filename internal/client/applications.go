@@ -125,6 +125,47 @@ func (c *Client) GetApplication(ctx context.Context, id string) (*Application, e
 	return &result, nil
 }
 
+// ApplicationDetails holds the fields of an application that only the v1 API
+// returns.
+type ApplicationDetails struct {
+	Description string
+	Beta        bool
+	LearnMore   string
+	Color       string
+	// Config maps each connector setting to its value. The labels, tooltips
+	// and other display metadata the API adds to each setting are left out.
+	Config map[string]any
+}
+
+// GetApplicationDetails reads the application from the v1 API. The v2 API
+// returns a shorter object without the connector settings.
+func (c *Client) GetApplicationDetails(ctx context.Context, id string) (*ApplicationDetails, error) {
+	var raw struct {
+		Description string                    `json:"description"`
+		Beta        bool                      `json:"beta"`
+		LearnMore   string                    `json:"learnMore"`
+		Color       string                    `json:"color"`
+		Config      map[string]map[string]any `json:"config"`
+	}
+	err := c.doV1(ctx, "GET", "/applications/"+id, nil, &raw)
+	if err != nil {
+		return nil, fmt.Errorf("getting application details: %w", err)
+	}
+	details := &ApplicationDetails{
+		Description: raw.Description,
+		Beta:        raw.Beta,
+		LearnMore:   raw.LearnMore,
+		Color:       raw.Color,
+		Config:      map[string]any{},
+	}
+	for name, setting := range raw.Config {
+		if value, ok := setting["value"]; ok {
+			details.Config[name] = value
+		}
+	}
+	return details, nil
+}
+
 func (c *Client) UpdateApplication(ctx context.Context, id string, app *Application) (*Application, error) {
 	var result Application
 	err := c.do(ctx, "PUT", "/applications/"+id, app, &result)
