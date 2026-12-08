@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 )
 
@@ -32,6 +33,61 @@ func TestGetUserGroup(t *testing.T) {
 	}
 	if group.Name != "Test Group" {
 		t.Errorf("expected name 'Test Group', got %q", group.Name)
+	}
+}
+
+func TestGetUserGroup_MemberQuery(t *testing.T) {
+	tests := []struct {
+		name          string
+		memberQuery   string
+		wantNil       bool
+		wantQueryType string
+		wantFilters   []string
+	}{
+		{
+			name:          "filter list",
+			memberQuery:   `{"queryType":"Filter","filters":["employeeType:$ne:Contractor","state:$ne:SUSPENDED"]}`,
+			wantQueryType: "Filter",
+			wantFilters:   []string{"employeeType:$ne:Contractor", "state:$ne:SUSPENDED"},
+		},
+		{
+			name:          "search",
+			memberQuery:   `{"queryType":"Search","searchFilters":{"filter":{"and":["state:$ne:SUSPENDED"]}}}`,
+			wantQueryType: "Search",
+		},
+		{
+			name:        "null",
+			memberQuery: `null`,
+			wantNil:     true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = w.Write([]byte(`{"id":"group123","name":"Test Group","membershipMethod":"DYNAMIC_AUTOMATED","memberQuery":` + tt.memberQuery + `}`))
+			}))
+
+			group, err := c.GetUserGroup(context.Background(), "group123")
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if tt.wantNil {
+				if group.MemberQuery != nil {
+					t.Fatalf("expected nil member query, got %+v", group.MemberQuery)
+				}
+				return
+			}
+			if group.MemberQuery == nil {
+				t.Fatal("expected member query to be set")
+			}
+			if group.MemberQuery.QueryType != tt.wantQueryType {
+				t.Errorf("expected query type %q, got %q", tt.wantQueryType, group.MemberQuery.QueryType)
+			}
+			if !slices.Equal(group.MemberQuery.Filters, tt.wantFilters) {
+				t.Errorf("expected filters %v, got %v", tt.wantFilters, group.MemberQuery.Filters)
+			}
+		})
 	}
 }
 
