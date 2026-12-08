@@ -48,6 +48,8 @@ Explicit provider configuration takes precedence over environment variables.
 | `jumpcloud_system_group_membership`     | Bind a system to a system group                               |
 | `jumpcloud_command`                     | Remote commands                                               |
 | `jumpcloud_command_association`         | Target a command at a system or system group                  |
+| `jumpcloud_automation_variable`         | Values for `{{name}}` placeholders in templated commands      |
+| `jumpcloud_automation_variable_association` | Bind an automation variable to a command                  |
 | `jumpcloud_policy`                      | Device policies                                               |
 | `jumpcloud_policy_association`          | Target a policy at a system or system group                   |
 | `jumpcloud_policy_group`                | Policy groups                                                 |
@@ -68,7 +70,7 @@ Explicit provider configuration takes precedence over environment variables.
 
 ### Data Sources
 
-`jumpcloud_user_group`, `jumpcloud_system_group`, `jumpcloud_command`, `jumpcloud_policy`, `jumpcloud_policy_template`, `jumpcloud_policy_group`, `jumpcloud_password_policy`, `jumpcloud_software_app`, `jumpcloud_application`, `jumpcloud_authentication_policy`, `jumpcloud_ip_list`, `jumpcloud_role`, `jumpcloud_approval_flow`, `jumpcloud_notification_channel`, `jumpcloud_scheduled_report`.
+`jumpcloud_user_group`, `jumpcloud_system_group`, `jumpcloud_command`, `jumpcloud_automation_variable`, `jumpcloud_policy`, `jumpcloud_policy_template`, `jumpcloud_policy_group`, `jumpcloud_password_policy`, `jumpcloud_software_app`, `jumpcloud_application`, `jumpcloud_authentication_policy`, `jumpcloud_ip_list`, `jumpcloud_role`, `jumpcloud_approval_flow`, `jumpcloud_notification_channel`, `jumpcloud_scheduled_report`.
 
 ### Importing
 

@@ -75,7 +75,7 @@ func TestProvider_Resources(t *testing.T) {
 	}
 	res := p.Resources(t.Context())
 
-	expectedCount := 23
+	expectedCount := 25
 	if len(res) != expectedCount {
 		t.Errorf("expected %d resources, got %d", expectedCount, len(res))
 	}
@@ -88,7 +88,7 @@ func TestProvider_DataSources(t *testing.T) {
 	}
 	ds := p.DataSources(t.Context())
 
-	expectedCount := 15
+	expectedCount := 16
 	if len(ds) != expectedCount {
 		t.Errorf("expected %d data sources, got %d", expectedCount, len(ds))
 	}

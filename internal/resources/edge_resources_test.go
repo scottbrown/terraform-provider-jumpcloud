@@ -68,6 +68,25 @@ func TestCommandAssociationResource_Lifecycle(t *testing.T) {
 	})
 }
 
+func TestAutomationVariableAssociationResource_Lifecycle(t *testing.T) {
+	testEdgeResource(t, edgeCase[AutomationVariableAssociationResourceModel]{
+		resource: NewAutomationVariableAssociationResource(),
+		model: AutomationVariableAssociationResourceModel{
+			VariableID: types.StringValue("var-1"),
+			CommandID:  types.StringValue("cmd-1"),
+		},
+		edgesPath: "/automation-variables/var-1/associations",
+		importID:  "var-1/command/cmd-1",
+		wantID:    "var-1/command/cmd-1",
+	})
+}
+
+func TestAutomationVariableAssociationResource_ImportRejectsOtherTargetType(t *testing.T) {
+	h := newHarness[AutomationVariableAssociationResourceModel](t, NewAutomationVariableAssociationResource())
+	_, diags := h.importDiags("var-1/system/sys-1")
+	requireErrorDiag(t, "import with a target type other than command", diags)
+}
+
 func TestPolicyAssociationResource_Lifecycle(t *testing.T) {
 	testEdgeResource(t, edgeCase[PolicyAssociationResourceModel]{
 		resource: NewPolicyAssociationResource(),

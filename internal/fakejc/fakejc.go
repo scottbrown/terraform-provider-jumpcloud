@@ -158,6 +158,17 @@ func (s *Server) registerJumpCloudCollections() {
 			encodeList: func(items []Item) any { return Item{"totalCount": len(items), "results": items} },
 		},
 		&collection{
+			path:       "/automation-variables",
+			encodeItem: func(item Item) any { return encodeAutomationVariable(item) },
+			encodeList: func(items []Item) any {
+				results := make([]Item, 0, len(items))
+				for _, item := range items {
+					results = append(results, encodeAutomationVariable(item))
+				}
+				return Item{"totalCount": len(items), "results": results}
+			},
+		},
+		&collection{
 			path:       "/notifications/channels",
 			idField:    "objectId",
 			decodeItem: unwrap("channel"),
@@ -183,6 +194,34 @@ func (s *Server) registerJumpCloudCollections() {
 	sort.Slice(s.collections, func(i, j int) bool {
 		return len(s.collections[i].path) > len(s.collections[j].path)
 	})
+}
+
+// encodeAutomationVariable returns the variable as the API does: the value
+// of a secret entry is replaced with a mask, and hydratedData is added. The
+// stored item, which Get returns, keeps the real value.
+func encodeAutomationVariable(item Item) Item {
+	// A deep copy, so that masking does not reach the stored item.
+	out := Item{}
+	if b, err := json.Marshal(item); err != nil || json.Unmarshal(b, &out) != nil {
+		return item
+	}
+	payload, _ := out["configPayload"].(Item)
+	entries, _ := payload["entries"].([]any)
+	hydrated := Item{}
+	for _, e := range entries {
+		entry, ok := e.(Item)
+		if !ok {
+			continue
+		}
+		if entry["isSecret"] == true {
+			entry["value"] = "***"
+			hydrated[str(entry["key"])] = Item{}
+		} else {
+			hydrated[str(entry["key"])] = entry["value"]
+		}
+	}
+	out["hydratedData"] = hydrated
+	return out
 }
 
 func wrapped(path, itemKey, listKey string) *collection {
@@ -223,6 +262,11 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 
 	if item, ok := s.singletons[path]; ok {
 		s.serveSingleton(w, r, path, item, body)
+		return
+	}
+
+	if strings.HasPrefix(path, "/automation-variables/") && strings.HasSuffix(path, "/associations") {
+		s.serveVariableAssociations(w, r, path, body)
 		return
 	}
 
@@ -294,6 +338,51 @@ func (s *Server) serveEdges(w http.ResponseWriter, r *http.Request, path string,
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
+	default:
+		writeError(w, http.StatusMethodNotAllowed)
+	}
+}
+
+// serveVariableAssociations serves the associations of an automation
+// variable, which use their own request and response shapes.
+func (s *Server) serveVariableAssociations(w http.ResponseWriter, r *http.Request, path string, body Item) {
+	switch r.Method {
+	case http.MethodGet:
+		associations := []Item{}
+		for _, e := range s.edges[path] {
+			associations = append(associations, Item{"targetId": e.ID, "targetType": e.Type})
+		}
+		writeJSON(w, http.StatusOK, Item{"associations": associations, "totalCount": len(associations)})
+	case http.MethodPost:
+		operations, _ := body["operations"].([]any)
+		if len(operations) == 0 {
+			writeError(w, http.StatusBadRequest)
+			return
+		}
+		for _, o := range operations {
+			op, _ := o.(Item)
+			edge := Edge{ID: str(op["id"]), Type: str(op["type"])}
+			if edge.ID == "" {
+				writeError(w, http.StatusBadRequest)
+				return
+			}
+			switch op["op"] {
+			case "VARIABLE_ASSOCIATION_OPERATION_ADD":
+				s.edges[path] = append(s.edges[path], edge)
+			case "VARIABLE_ASSOCIATION_OPERATION_REMOVE":
+				kept := s.edges[path][:0]
+				for _, e := range s.edges[path] {
+					if e.ID != edge.ID {
+						kept = append(kept, e)
+					}
+				}
+				s.edges[path] = kept
+			default:
+				writeError(w, http.StatusBadRequest)
+				return
+			}
+		}
+		writeJSON(w, http.StatusOK, Item{})
 	default:
 		writeError(w, http.StatusMethodNotAllowed)
 	}
