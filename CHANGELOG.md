@@ -1,5 +1,11 @@
 ## 0.3.0 (Unreleased)
 
+FEATURES:
+
+* **New Resource:** `jumpcloud_automation_variable` — the value behind a `{{name}}` placeholder in a templated command. A secret is set through the write-only `value_wo`, so it is never stored in state (Terraform 1.11 or later). Uses an API that JumpCloud has not published. ([#71](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/71))
+* **New Resource:** `jumpcloud_automation_variable_association` — binds an automation variable to a command. ([#71](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/71))
+* **New Data Source:** `jumpcloud_automation_variable` ([#71](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/71))
+
 ENHANCEMENTS:
 
 * resource/jumpcloud_command: Add `templating_required` and `template`, so that a command whose script uses `{{name}}` placeholders can be managed. `templating_required` is sent on every create and update, and both attributes keep the value JumpCloud holds when they are left out of the configuration. ([#69](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/69))

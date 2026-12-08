@@ -91,6 +91,15 @@ var dataSourceCases = []dataSourceCase{
 		want:       map[string]string{"name": "uptime", "command_type": "linux", "template": ""},
 	},
 	{
+		name: "automation variable", newDS: NewAutomationVariableDataSource, typeName: "jumpcloud_automation_variable",
+		collection: "/automation-variables", nameAttr: "name",
+		seed: fakejc.Item{"configPayload": fakejc.Item{
+			"meta":    fakejc.Item{"key": "PACKAGE_NAME", "description": "Package to install", "scope": "ORGANIZATION", "variableKind": "SCALAR"},
+			"entries": []any{fakejc.Item{"key": "PACKAGE_NAME", "dataType": "STRING", "isSecret": false, "value": "example"}},
+		}},
+		want: map[string]string{"name": "PACKAGE_NAME", "description": "Package to install", "scope": "ORGANIZATION", "data_type": "STRING", "value": "example"},
+	},
+	{
 		name: "policy", newDS: NewPolicyDataSource, typeName: "jumpcloud_policy",
 		collection: "/policies",
 		seed: fakejc.Item{"name": "Disable USB", "template": fakejc.Item{"id": "tmpl-usb"}, "notes": "n",
