@@ -68,6 +68,20 @@ func TestCommandAssociationResource_Lifecycle(t *testing.T) {
 	})
 }
 
+func TestCommandAssociationResource_PasswordManagerItem(t *testing.T) {
+	testEdgeResource(t, edgeCase[CommandAssociationResourceModel]{
+		resource: NewCommandAssociationResource(),
+		model: CommandAssociationResourceModel{
+			CommandID:  types.StringValue("cmd-1"),
+			TargetType: types.StringValue("password_manager_item"),
+			TargetID:   types.StringValue("pmi-1"),
+		},
+		edgesPath: "/commands/cmd-1/associations",
+		importID:  "cmd-1/password_manager_item/pmi-1",
+		wantID:    "cmd-1/password_manager_item/pmi-1",
+	})
+}
+
 func TestAutomationVariableAssociationResource_Lifecycle(t *testing.T) {
 	testEdgeResource(t, edgeCase[AutomationVariableAssociationResourceModel]{
 		resource: NewAutomationVariableAssociationResource(),
