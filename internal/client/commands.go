@@ -23,6 +23,13 @@ type Command struct {
 	Files          []string `json:"files,omitempty"`
 	LaunchType     string   `json:"launchType,omitempty"`
 	Organization   string   `json:"organization,omitempty"`
+	// TemplatingRequired is always sent. If it were omitted the API could
+	// reset it to false, and the {{name}} placeholders in the script would
+	// reach the shell as literal text.
+	TemplatingRequired bool `json:"templatingRequired"`
+	// Template is a pointer so that nil omits the field and an empty string
+	// is still sent.
+	Template *string `json:"template,omitempty"`
 }
 
 type CommandAssociation struct {

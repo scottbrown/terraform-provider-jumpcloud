@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -38,6 +39,9 @@ type CommandResourceModel struct {
 	ScheduleRepeat types.String `tfsdk:"schedule_repeat"`
 	Timeout        types.String `tfsdk:"timeout"`
 	LaunchType     types.String `tfsdk:"launch_type"`
+
+	TemplatingRequired types.Bool   `tfsdk:"templating_required"`
+	Template           types.String `tfsdk:"template"`
 }
 
 func NewCommandResource() resource.Resource {
@@ -64,8 +68,9 @@ func (r *CommandResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Required:    true,
 			},
 			"command": schema.StringAttribute{
-				Description: "The script or command to execute.",
-				Required:    true,
+				Description: "The script or command to execute. It is sent to JumpCloud unchanged apart from one trailing newline. " +
+					"A script that uses `{{name}}` template placeholders needs `templating_required = true`.",
+				Required: true,
 			},
 			"command_type": schema.StringAttribute{
 				Description: "The platform type: linux, mac, or windows.",
@@ -110,6 +115,25 @@ func (r *CommandResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				Description: "Launch type for the command.",
 				Optional:    true,
 			},
+			"templating_required": schema.BoolAttribute{
+				Description: "Whether JumpCloud substitutes `{{name}}` template placeholders in `command` when the command runs. " +
+					"Set it to `true` for a script that contains placeholders; when it is `false` they reach the shell as literal text. " +
+					"A new command defaults to `false`. When left out, an existing command keeps the value JumpCloud holds.",
+				Optional: true,
+				Computed: true,
+				PlanModifiers: []planmodifier.Bool{
+					boolplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"template": schema.StringAttribute{
+				Description: "The `template` field of the command, passed to JumpCloud unchanged. " +
+					"When left out, the command keeps the value JumpCloud holds.",
+				Optional: true,
+				Computed: true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
 		},
 	}
 }
@@ -141,6 +165,7 @@ func (r *CommandResource) Create(ctx context.Context, req resource.CreateRequest
 	}
 
 	plan.ID = types.StringValue(created.ID)
+	setUnknownTemplating(&plan, created)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -176,6 +201,18 @@ func (r *CommandResource) Update(ctx context.Context, req resource.UpdateRequest
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
+	}
+
+	// The templating attributes are normally known here, copied from state.
+	// They are unknown only when state predates them and was not refreshed.
+	// Read the live values then, so that the update cannot turn templating off.
+	if plan.TemplatingRequired.IsUnknown() || plan.Template.IsUnknown() {
+		current, err := r.client.GetCommand(ctx, state.ID.ValueString())
+		if err != nil {
+			resp.Diagnostics.AddError("Error reading command before update", err.Error())
+			return
+		}
+		setUnknownTemplating(&plan, current)
 	}
 
 	cmd := r.modelToAPI(&plan)
@@ -216,19 +253,43 @@ func (r *CommandResource) ImportState(ctx context.Context, req resource.ImportSt
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
+// setUnknownTemplating fills the templating attributes that the plan left
+// unknown with the values JumpCloud holds.
+func setUnknownTemplating(model *CommandResourceModel, cmd *client.Command) {
+	if model.TemplatingRequired.IsUnknown() {
+		model.TemplatingRequired = types.BoolValue(cmd.TemplatingRequired)
+	}
+	if model.Template.IsUnknown() {
+		model.Template = templateValue(cmd)
+	}
+}
+
+func templateValue(cmd *client.Command) types.String {
+	if cmd.Template == nil {
+		return types.StringValue("")
+	}
+	return types.StringValue(*cmd.Template)
+}
+
 func (r *CommandResource) modelToAPI(model *CommandResourceModel) *client.Command {
+	var template *string
+	if !model.Template.IsNull() && !model.Template.IsUnknown() {
+		template = model.Template.ValueStringPointer()
+	}
 	return &client.Command{
-		Name:           model.Name.ValueString(),
-		Command:        strings.TrimSuffix(model.Command.ValueString(), "\n"),
-		CommandType:    model.CommandType.ValueString(),
-		User:           model.User.ValueString(),
-		Sudo:           model.Sudo.ValueBool(),
-		Shell:          model.Shell.ValueString(),
-		Trigger:        model.Trigger.ValueString(),
-		Schedule:       model.Schedule.ValueString(),
-		ScheduleRepeat: model.ScheduleRepeat.ValueString(),
-		Timeout:        model.Timeout.ValueString(),
-		LaunchType:     model.LaunchType.ValueString(),
+		TemplatingRequired: model.TemplatingRequired.ValueBool(),
+		Template:           template,
+		Name:               model.Name.ValueString(),
+		Command:            strings.TrimSuffix(model.Command.ValueString(), "\n"),
+		CommandType:        model.CommandType.ValueString(),
+		User:               model.User.ValueString(),
+		Sudo:               model.Sudo.ValueBool(),
+		Shell:              model.Shell.ValueString(),
+		Trigger:            model.Trigger.ValueString(),
+		Schedule:           model.Schedule.ValueString(),
+		ScheduleRepeat:     model.ScheduleRepeat.ValueString(),
+		Timeout:            model.Timeout.ValueString(),
+		LaunchType:         model.LaunchType.ValueString(),
 	}
 }
 
@@ -242,6 +303,8 @@ func (r *CommandResource) apiToModel(cmd *client.Command, model *CommandResource
 	model.CommandType = types.StringValue(cmd.CommandType)
 	model.User = types.StringValue(cmd.User)
 	model.Sudo = types.BoolValue(cmd.Sudo)
+	model.TemplatingRequired = types.BoolValue(cmd.TemplatingRequired)
+	model.Template = templateValue(cmd)
 	if cmd.Shell != "" {
 		model.Shell = types.StringValue(cmd.Shell)
 	}

@@ -32,5 +32,7 @@ data "jumpcloud_command" "example" {
 - `name` (String) The name of the command.
 - `shell` (String) Shell used for execution.
 - `sudo` (Boolean) Whether elevated privileges are used.
+- `template` (String) The `template` field of the command.
+- `templating_required` (Boolean) Whether JumpCloud substitutes `{{name}}` template placeholders in the script when the command runs.
 - `trigger` (String) Trigger type.
 - `user` (String) Execution user context.
