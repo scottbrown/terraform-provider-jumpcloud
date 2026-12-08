@@ -2,6 +2,8 @@
 
 ENHANCEMENTS:
 
+* resource/jumpcloud_command: Add `description`, `time_to_live_seconds`, `schedule_year`, `files` and `command_runners`. Each keeps the value JumpCloud holds when it is left out of the configuration. ([#35](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/35))
+* data-source/jumpcloud_command: Add `description`. ([#35](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/35))
 * resource/jumpcloud_command_association: Document `password_manager_item` as a target type. The resource already accepted it. ([#36](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/36))
 
 ## 0.3.0 (December 8, 2026)
