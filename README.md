@@ -47,7 +47,7 @@ Explicit provider configuration takes precedence over environment variables.
 | `jumpcloud_system_group`                | Device (system) groups                                        |
 | `jumpcloud_system_group_membership`     | Bind a system to a system group                               |
 | `jumpcloud_command`                     | Remote commands                                               |
-| `jumpcloud_command_association`         | Target a command at a system or system group                  |
+| `jumpcloud_command_association`         | Target a command at a system, system group or password manager item |
 | `jumpcloud_automation_variable`         | Values for `{{name}}` placeholders in templated commands      |
 | `jumpcloud_automation_variable_association` | Bind an automation variable to a command                  |
 | `jumpcloud_policy`                      | Device policies                                               |

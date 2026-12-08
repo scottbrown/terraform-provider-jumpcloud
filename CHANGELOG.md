@@ -1,3 +1,9 @@
+## 0.4.0 (Unreleased)
+
+ENHANCEMENTS:
+
+* resource/jumpcloud_command_association: Document `password_manager_item` as a target type. The resource already accepted it. ([#36](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/36))
+
 ## 0.3.0 (December 8, 2026)
 
 FEATURES:
