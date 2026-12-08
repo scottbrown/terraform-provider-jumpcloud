@@ -40,7 +40,7 @@ func TestCommandDataSource_Schema(t *testing.T) {
 		t.Error("expected 'id' to be required")
 	}
 
-	computed := []string{"name", "command", "command_type", "user", "sudo", "shell", "trigger", "templating_required", "template"}
+	computed := []string{"name", "command", "command_type", "user", "sudo", "shell", "trigger", "templating_required", "template", "description"}
 	for _, name := range computed {
 		attr, ok := attrs[name]
 		if !ok {

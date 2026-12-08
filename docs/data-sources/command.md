@@ -29,6 +29,7 @@ data "jumpcloud_command" "example" {
 
 - `command` (String) The script content.
 - `command_type` (String) The platform type.
+- `description` (String) The description of the command.
 - `name` (String) The name of the command.
 - `shell` (String) Shell used for execution.
 - `sudo` (Boolean) Whether elevated privileges are used.

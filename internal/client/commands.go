@@ -9,20 +9,26 @@ import (
 )
 
 type Command struct {
-	ID             string   `json:"id,omitempty"`
-	Name           string   `json:"name"`
-	Command        string   `json:"command"`
-	CommandType    string   `json:"commandType"`
-	User           string   `json:"user,omitempty"`
-	Sudo           bool     `json:"sudo,omitempty"`
-	Shell          string   `json:"shell,omitempty"`
-	Trigger        string   `json:"trigger,omitempty"`
-	Schedule       string   `json:"schedule,omitempty"`
-	ScheduleRepeat string   `json:"scheduleRepeatType,omitempty"`
-	Timeout        string   `json:"timeout,omitempty"`
-	Files          []string `json:"files,omitempty"`
-	LaunchType     string   `json:"launchType,omitempty"`
-	Organization   string   `json:"organization,omitempty"`
+	ID             string `json:"id,omitempty"`
+	Name           string `json:"name"`
+	Command        string `json:"command"`
+	CommandType    string `json:"commandType"`
+	User           string `json:"user,omitempty"`
+	Sudo           bool   `json:"sudo,omitempty"`
+	Shell          string `json:"shell,omitempty"`
+	Trigger        string `json:"trigger,omitempty"`
+	Schedule       string `json:"schedule,omitempty"`
+	ScheduleRepeat string `json:"scheduleRepeatType,omitempty"`
+	Timeout        string `json:"timeout,omitempty"`
+	LaunchType     string `json:"launchType,omitempty"`
+	Organization   string `json:"organization,omitempty"`
+	// The fields below are always sent. The update replaces the command, so
+	// a field left out could be reset by the API.
+	Description       string   `json:"description"`
+	TimeToLiveSeconds int64    `json:"timeToLiveSeconds"`
+	ScheduleYear      int64    `json:"scheduleYear"`
+	Files             []string `json:"files"`
+	CommandRunners    []string `json:"commandRunners"`
 	// TemplatingRequired is always sent. If it were omitted the API could
 	// reset it to false, and the {{name}} placeholders in the script would
 	// reach the shell as literal text.
@@ -42,9 +48,22 @@ type commandListResponse struct {
 	Results    []Command `json:"results"`
 }
 
+// commandBody returns a copy of cmd in which the ID lists are never nil, so
+// that they are sent as empty arrays, not as null.
+func commandBody(cmd *Command) *Command {
+	body := *cmd
+	if body.Files == nil {
+		body.Files = []string{}
+	}
+	if body.CommandRunners == nil {
+		body.CommandRunners = []string{}
+	}
+	return &body
+}
+
 func (c *Client) CreateCommand(ctx context.Context, cmd *Command) (*Command, error) {
 	var result Command
-	err := c.doV1(ctx, "POST", "/commands", cmd, &result)
+	err := c.doV1(ctx, "POST", "/commands", commandBody(cmd), &result)
 	if err != nil {
 		return nil, fmt.Errorf("creating command: %w", err)
 	}
@@ -62,7 +81,7 @@ func (c *Client) GetCommand(ctx context.Context, id string) (*Command, error) {
 
 func (c *Client) UpdateCommand(ctx context.Context, id string, cmd *Command) (*Command, error) {
 	var result Command
-	err := c.doV1(ctx, "PUT", "/commands/"+id, cmd, &result)
+	err := c.doV1(ctx, "PUT", "/commands/"+id, commandBody(cmd), &result)
 	if err != nil {
 		return nil, fmt.Errorf("updating command: %w", err)
 	}

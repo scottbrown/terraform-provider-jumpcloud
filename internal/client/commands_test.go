@@ -167,3 +167,29 @@ func TestUpdateCommand_SendsTemplatingFields(t *testing.T) {
 		})
 	}
 }
+
+func TestCreateCommand_SendsEmptyLists(t *testing.T) {
+	var got map[string]any
+	c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		_ = json.NewEncoder(w).Encode(got)
+	}))
+
+	cmd := &Command{Name: "n", Command: "c", CommandType: "linux"}
+	if _, err := c.CreateCommand(context.Background(), cmd); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	for _, k := range []string{"files", "commandRunners"} {
+		if list, ok := got[k].([]any); !ok || len(list) != 0 {
+			t.Errorf("expected %s to be an empty array, got %v", k, got[k])
+		}
+	}
+	for _, k := range []string{"description", "timeToLiveSeconds", "scheduleYear"} {
+		if _, ok := got[k]; !ok {
+			t.Errorf("expected %s in the body", k)
+		}
+	}
+	if cmd.Files != nil {
+		t.Error("expected the caller's command to be left unchanged")
+	}
+}

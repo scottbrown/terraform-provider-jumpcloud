@@ -45,7 +45,7 @@ func TestCommandResource_Schema(t *testing.T) {
 		}
 	}
 
-	optional := []string{"shell", "trigger", "schedule", "schedule_repeat", "timeout", "launch_type", "templating_required", "template"}
+	optional := []string{"shell", "trigger", "schedule", "schedule_repeat", "timeout", "launch_type", "templating_required", "template", "description", "time_to_live_seconds", "schedule_year", "files", "command_runners"}
 	for _, name := range optional {
 		attr, ok := attrs[name]
 		if !ok {
@@ -62,6 +62,8 @@ func TestCommandResource_ModelToAPI(t *testing.T) {
 	r := &CommandResource{}
 
 	model := &CommandResourceModel{
+		Files:          types.SetNull(types.StringType),
+		CommandRunners: types.SetNull(types.StringType),
 		Name:           types.StringValue("Deploy Script"),
 		Command:        types.StringValue("#!/bin/bash\necho hello"),
 		CommandType:    types.StringValue("mac"),
@@ -177,25 +179,29 @@ func TestCommandResource_Lifecycle(t *testing.T) {
 	h := newHarness[CommandResourceModel](t, NewCommandResource())
 
 	state := h.create(CommandResourceModel{
-		Name:        types.StringValue("uptime"),
-		Command:     types.StringValue("uptime\n"),
-		CommandType: types.StringValue("linux"),
-		User:        types.StringValue("000000000000000000000000"),
-		Sudo:        types.BoolValue(false),
-		Shell:       types.StringValue("/bin/bash"),
-		Timeout:     types.StringValue("120"),
+		Files:          types.SetNull(types.StringType),
+		CommandRunners: types.SetNull(types.StringType),
+		Name:           types.StringValue("uptime"),
+		Command:        types.StringValue("uptime\n"),
+		CommandType:    types.StringValue("linux"),
+		User:           types.StringValue("000000000000000000000000"),
+		Sudo:           types.BoolValue(false),
+		Shell:          types.StringValue("/bin/bash"),
+		Timeout:        types.StringValue("120"),
 	})
 	id := h.decode(state).ID.ValueString()
 
 	state = h.read(state)
 	state = h.update(state, CommandResourceModel{
-		Name:        types.StringValue("uptime"),
-		Command:     types.StringValue("uptime -p\n"),
-		CommandType: types.StringValue("linux"),
-		User:        types.StringValue("000000000000000000000000"),
-		Sudo:        types.BoolValue(true),
-		Shell:       types.StringValue("/bin/bash"),
-		Timeout:     types.StringValue("120"),
+		Files:          types.SetNull(types.StringType),
+		CommandRunners: types.SetNull(types.StringType),
+		Name:           types.StringValue("uptime"),
+		Command:        types.StringValue("uptime -p\n"),
+		CommandType:    types.StringValue("linux"),
+		User:           types.StringValue("000000000000000000000000"),
+		Sudo:           types.BoolValue(true),
+		Shell:          types.StringValue("/bin/bash"),
+		Timeout:        types.StringValue("120"),
 	})
 	if got := h.fake.Get("/commands", id)["command"]; got != "uptime -p" {
 		t.Errorf("expected upstream command 'uptime -p' without trailing newline, got %q", got)
@@ -215,6 +221,8 @@ func TestCommandResource_TemplatedLifecycle(t *testing.T) {
 	h := newHarness[CommandResourceModel](t, NewCommandResource())
 
 	config := CommandResourceModel{
+		Files:              types.SetNull(types.StringType),
+		CommandRunners:     types.SetNull(types.StringType),
 		Name:               types.StringValue("Install example package"),
 		Command:            types.StringValue(templatedScript),
 		CommandType:        types.StringValue("mac"),
@@ -261,21 +269,30 @@ func TestCommandResource_UpdateReadsUnknownTemplating(t *testing.T) {
 	id := h.fake.Seed("/commands", fakejc.Item{
 		"name": "templated", "command": "echo {{name}}", "commandType": "linux", "user": "root",
 		"template": "", "templatingRequired": true,
+		"description": "Keep me", "timeToLiveSeconds": 600, "scheduleYear": 0,
+		"files": []any{"file-1"}, "commandRunners": []any{},
 	})
 
 	// State written before the templating attributes existed, not refreshed.
 	prior := CommandResourceModel{
-		ID:          types.StringValue(id),
-		Name:        types.StringValue("templated"),
-		Command:     types.StringValue("echo {{name}}\n"),
-		CommandType: types.StringValue("linux"),
-		User:        types.StringValue("root"),
-		Sudo:        types.BoolValue(false),
+		Files:          types.SetNull(types.StringType),
+		CommandRunners: types.SetNull(types.StringType),
+		ID:             types.StringValue(id),
+		Name:           types.StringValue("templated"),
+		Command:        types.StringValue("echo {{name}}\n"),
+		CommandType:    types.StringValue("linux"),
+		User:           types.StringValue("root"),
+		Sudo:           types.BoolValue(false),
 	}
 	planned := prior
 	planned.Name = types.StringValue("renamed")
 	planned.TemplatingRequired = types.BoolUnknown()
 	planned.Template = types.StringUnknown()
+	planned.Description = types.StringUnknown()
+	planned.TimeToLiveSeconds = types.Int64Unknown()
+	planned.ScheduleYear = types.Int64Unknown()
+	planned.Files = types.SetUnknown(types.StringType)
+	planned.CommandRunners = types.SetUnknown(types.StringType)
 
 	resp := resource.UpdateResponse{State: h.emptyState()}
 	h.r.Update(h.ctx, resource.UpdateRequest{
@@ -291,16 +308,22 @@ func TestCommandResource_UpdateReadsUnknownTemplating(t *testing.T) {
 	if !h.decode(resp.State).TemplatingRequired.ValueBool() {
 		t.Error("expected templating_required true in state")
 	}
+	upstream := h.fake.Get("/commands", id)
+	if files, ok := upstream["files"].([]any); !ok || len(files) != 1 || upstream["description"] != "Keep me" {
+		t.Errorf("expected files and description kept upstream, got %v and %v", upstream["files"], upstream["description"])
+	}
 }
 
 func TestCommandResource_CreateDefaultsTemplatingOff(t *testing.T) {
 	h := newHarness[CommandResourceModel](t, NewCommandResource())
 	state := h.create(CommandResourceModel{
-		Name:        types.StringValue("uptime"),
-		Command:     types.StringValue("uptime\n"),
-		CommandType: types.StringValue("linux"),
-		User:        types.StringValue("root"),
-		Sudo:        types.BoolValue(false),
+		Files:          types.SetNull(types.StringType),
+		CommandRunners: types.SetNull(types.StringType),
+		Name:           types.StringValue("uptime"),
+		Command:        types.StringValue("uptime\n"),
+		CommandType:    types.StringValue("linux"),
+		User:           types.StringValue("root"),
+		Sudo:           types.BoolValue(false),
 	})
 	m := h.decode(state)
 	if m.TemplatingRequired.ValueBool() {
@@ -312,5 +335,102 @@ func TestCommandResource_CreateDefaultsTemplatingOff(t *testing.T) {
 	}
 	if _, ok := upstream["template"]; ok {
 		t.Error("expected template to be left out of the create request")
+	}
+}
+
+func TestCommandResource_AdditionalFields(t *testing.T) {
+	h := newHarness[CommandResourceModel](t, NewCommandResource())
+
+	config := CommandResourceModel{
+		Name:              types.StringValue("deploy"),
+		Command:           types.StringValue("./deploy.sh\n"),
+		CommandType:       types.StringValue("linux"),
+		User:              types.StringValue("root"),
+		Sudo:              types.BoolValue(false),
+		Description:       types.StringValue("Deploys the app"),
+		TimeToLiveSeconds: types.Int64Value(3600),
+		ScheduleYear:      types.Int64Value(2027),
+		Files:             stringSet([]string{"file-1", "file-2"}),
+		CommandRunners:    stringSet([]string{"runner-1"}),
+	}
+	state := h.create(config)
+	id := h.decode(state).ID.ValueString()
+
+	requireUpstream := func(step string, want map[string]any, files, runners int) {
+		t.Helper()
+		upstream := h.fake.Get("/commands", id)
+		for k, v := range want {
+			if upstream[k] != v {
+				t.Errorf("%s: expected upstream %s=%v, got %v", step, k, v, upstream[k])
+			}
+		}
+		if got, ok := upstream["files"].([]any); !ok || len(got) != files {
+			t.Errorf("%s: expected %d upstream files, got %v", step, files, upstream["files"])
+		}
+		if got, ok := upstream["commandRunners"].([]any); !ok || len(got) != runners {
+			t.Errorf("%s: expected %d upstream command runners, got %v", step, runners, upstream["commandRunners"])
+		}
+	}
+	full := map[string]any{"description": "Deploys the app", "timeToLiveSeconds": float64(3600), "scheduleYear": float64(2027)}
+	requireUpstream("create", full, 2, 1)
+
+	read := h.read(state)
+	if !read.Raw.Equal(state.Raw) {
+		t.Errorf("read changed state (drift):\nbefore: %v\nafter:  %v", state.Raw, read.Raw)
+	}
+
+	// Leaving the attributes out of the configuration keeps what JumpCloud holds.
+	state = h.update(read, CommandResourceModel{
+		Files:          types.SetNull(types.StringType),
+		CommandRunners: types.SetNull(types.StringType),
+		Name:           types.StringValue("deploy v2"),
+		Command:        types.StringValue("./deploy.sh\n"),
+		CommandType:    types.StringValue("linux"),
+		User:           types.StringValue("root"),
+		Sudo:           types.BoolValue(false),
+	})
+	requireUpstream("update without the attributes", full, 2, 1)
+	if got := h.decode(state).Description.ValueString(); got != "Deploys the app" {
+		t.Errorf("expected description kept in state, got %q", got)
+	}
+
+	// Explicit empty values clear them.
+	config.Description = types.StringValue("")
+	config.TimeToLiveSeconds = types.Int64Value(0)
+	config.ScheduleYear = types.Int64Value(0)
+	config.Files = stringSet(nil)
+	config.CommandRunners = stringSet(nil)
+	state = h.update(state, config)
+	requireUpstream("clear", map[string]any{"description": "", "timeToLiveSeconds": float64(0), "scheduleYear": float64(0)}, 0, 0)
+
+	imported := h.decode(h.importState(id))
+	if imported.Files.IsNull() || len(imported.Files.Elements()) != 0 {
+		t.Errorf("expected an empty files set after import, got %v", imported.Files)
+	}
+
+	h.delete(state)
+}
+
+func TestCommandResource_CreateSendsDefaults(t *testing.T) {
+	h := newHarness[CommandResourceModel](t, NewCommandResource())
+	state := h.create(CommandResourceModel{
+		Files:          types.SetNull(types.StringType),
+		CommandRunners: types.SetNull(types.StringType),
+		Name:           types.StringValue("uptime"),
+		Command:        types.StringValue("uptime\n"),
+		CommandType:    types.StringValue("linux"),
+		User:           types.StringValue("root"),
+		Sudo:           types.BoolValue(false),
+	})
+	m := h.decode(state)
+	if m.Description.ValueString() != "" || m.TimeToLiveSeconds.ValueInt64() != 0 || m.ScheduleYear.ValueInt64() != 0 ||
+		len(m.Files.Elements()) != 0 || len(m.CommandRunners.Elements()) != 0 {
+		t.Errorf("expected empty defaults in state, got %+v", m)
+	}
+	upstream := h.fake.Get("/commands", m.ID.ValueString())
+	for _, k := range []string{"files", "commandRunners"} {
+		if got, ok := upstream[k].([]any); !ok || len(got) != 0 {
+			t.Errorf("expected %s to be sent as an empty array, got %v", k, upstream[k])
+		}
 	}
 }

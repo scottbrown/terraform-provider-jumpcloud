@@ -27,3 +27,17 @@ resource "jumpcloud_command" "templated" {
   user                = "root"
   templating_required = true
 }
+
+# A command with a description, a queue timeout, files and command runners.
+resource "jumpcloud_command" "deploy" {
+  name                 = "Deploy agent"
+  description          = "Installs the monitoring agent."
+  command              = <<-EOT
+    #!/bin/bash
+    bash ./install.sh
+  EOT
+  command_type         = "linux"
+  time_to_live_seconds = 3600
+  files                = ["5f0c1b2a3d4e5f6a7b8c9d0f"]
+  command_runners      = ["5f0c1b2a3d4e5f6a7b8c9d10"]
+}
