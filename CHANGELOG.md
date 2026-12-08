@@ -1,6 +1,18 @@
 ## 0.1.3 (Unreleased)
 
+BREAKING CHANGES:
+
+* resource/jumpcloud_approval_flow: `fixed_duration` is now a string holding the ISO 8601 duration (for example `"PT1H"`), not a boolean. Replace `fixed_duration = true` with the duration you want and remove `fixed_duration = false`. Existing state is upgraded automatically and the real duration is read from JumpCloud on the next refresh. ([#64](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/64))
+
+ENHANCEMENTS:
+
+* resource/jumpcloud_approval_flow: Add `ttl_config`, `multi_select_durations` and `approvers`. Each keeps the value JumpCloud holds when it is left out of the configuration. ([#64](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/64))
+
 BUG FIXES:
+
+* resource/jumpcloud_approval_flow: Creating or updating a flow no longer sets its duration to one day. The provider sent a hard-coded `P1D` whenever `fixed_duration` was true, which lengthened time-limited access on any edit. ([#64](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/64))
+* resource/jumpcloud_approval_flow: An update no longer drops the approvers, Slack DM setting, Slack configuration and device-level permission of a flow. The provider now reads the flow and sends those values back unchanged. ([#64](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/64))
+* resource/jumpcloud_approval_flow: Creating a flow without `approver_requirement` or `category` no longer fails with an unknown value after apply.
 
 * resource/jumpcloud_user_group: Reading or importing a group whose member query is a `Filter` list no longer fails with an unmarshalling error. The API returns each filter as a string; the client decoded them as objects. ([#63](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/63))
 
