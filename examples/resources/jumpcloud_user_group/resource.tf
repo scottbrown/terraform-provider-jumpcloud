@@ -36,3 +36,14 @@ resource "jumpcloud_user_group" "sre" {
     samba_enabled = true
   }
 }
+
+# User group with a custom attribute, for example to feed a SAML attribute statement
+resource "jumpcloud_user_group" "aws_admins" {
+  name = "AWS Admins"
+
+  attributes = {
+    custom_attributes = {
+      ExampleRole = "arn:aws:iam::123456789012:role/example"
+    }
+  }
+}

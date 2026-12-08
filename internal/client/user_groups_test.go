@@ -211,3 +211,53 @@ func TestGetUserGroupByName_Pagination(t *testing.T) {
 		t.Errorf("expected 2 API calls for pagination, got %d", callCount)
 	}
 }
+
+func TestUserGroupAttributes_KeepsUnknownKeys(t *testing.T) {
+	const body = `{"ldapGroups":[{"name":"Example Group"}],"ExampleRole":"arn:aws:iam::123456789012:role/example","nested":{"a":1}}`
+
+	var attrs UserGroupAttributes
+	if err := json.Unmarshal([]byte(body), &attrs); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(attrs.LdapGroups) != 1 || attrs.LdapGroups[0].Name != "Example Group" {
+		t.Errorf("expected the built-in ldapGroups to be decoded, got %+v", attrs.LdapGroups)
+	}
+	if len(attrs.Extra) != 2 {
+		t.Fatalf("expected two extra keys, got %v", attrs.Extra)
+	}
+	if _, ok := attrs.Extra["ldapGroups"]; ok {
+		t.Error("expected built-in keys to stay out of Extra")
+	}
+
+	encoded, err := json.Marshal(&UserGroup{Name: "g", Attributes: &attrs})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	var decoded struct {
+		Attributes map[string]any `json:"attributes"`
+	}
+	if err := json.Unmarshal(encoded, &decoded); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if decoded.Attributes["ExampleRole"] != "arn:aws:iam::123456789012:role/example" {
+		t.Errorf("expected ExampleRole to round-trip, got %v", decoded.Attributes["ExampleRole"])
+	}
+	if _, ok := decoded.Attributes["nested"].(map[string]any); !ok {
+		t.Errorf("expected nested to round-trip, got %v", decoded.Attributes["nested"])
+	}
+	if _, ok := decoded.Attributes["ldapGroups"]; !ok {
+		t.Errorf("expected ldapGroups to round-trip, got %v", decoded.Attributes)
+	}
+}
+
+func TestUserGroupAttributes_ExtraCannotOverrideBuiltin(t *testing.T) {
+	encoded, err := json.Marshal(UserGroupAttributes{
+		Extra: map[string]json.RawMessage{"sudo": json.RawMessage(`"x"`), "Role": json.RawMessage(`"r"`)},
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if string(encoded) != `{"Role":"r"}` {
+		t.Errorf("expected only the custom key, got %s", encoded)
+	}
+}

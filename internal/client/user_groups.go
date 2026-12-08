@@ -5,6 +5,7 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 )
 
@@ -24,12 +25,82 @@ type UserGroup struct {
 type UserGroupMemberQuery = MemberQuery
 
 // UserGroupAttributes are the graph attributes of a user group.
+//
+// Extra holds every key that is not one of the built-in attributes, such as a
+// custom attribute that feeds a SAML attribute statement. It round-trips
+// through JSON so that an update does not drop keys the provider does not
+// model.
 type UserGroupAttributes struct {
-	Sudo         *SudoAttribute   `json:"sudo,omitempty"`
-	PosixGroups  []PosixGroup     `json:"posixGroups,omitempty"`
-	LdapGroups   []LdapGroup      `json:"ldapGroups,omitempty"`
-	Radius       *RadiusAttribute `json:"radius,omitempty"`
-	SambaEnabled *bool            `json:"sambaEnabled,omitempty"`
+	Sudo         *SudoAttribute             `json:"sudo,omitempty"`
+	PosixGroups  []PosixGroup               `json:"posixGroups,omitempty"`
+	LdapGroups   []LdapGroup                `json:"ldapGroups,omitempty"`
+	Radius       *RadiusAttribute           `json:"radius,omitempty"`
+	SambaEnabled *bool                      `json:"sambaEnabled,omitempty"`
+	Extra        map[string]json.RawMessage `json:"-"`
+}
+
+// userGroupBuiltinAttributes are the attribute keys that UserGroupAttributes
+// models as fields.
+var userGroupBuiltinAttributes = map[string]struct{}{
+	"sudo":         {},
+	"posixGroups":  {},
+	"ldapGroups":   {},
+	"radius":       {},
+	"sambaEnabled": {},
+}
+
+// IsBuiltinUserGroupAttribute reports whether key is a built-in user group
+// attribute, and so cannot be used as the name of a custom attribute.
+func IsBuiltinUserGroupAttribute(key string) bool {
+	_, ok := userGroupBuiltinAttributes[key]
+	return ok
+}
+
+// userGroupKnownAttributes has the fields of UserGroupAttributes without its
+// JSON methods.
+type userGroupKnownAttributes UserGroupAttributes
+
+// MarshalJSON encodes the built-in attributes and adds the Extra keys.
+func (a UserGroupAttributes) MarshalJSON() ([]byte, error) {
+	known, err := json.Marshal(userGroupKnownAttributes(a))
+	if err != nil || len(a.Extra) == 0 {
+		return known, err
+	}
+	out := map[string]json.RawMessage{}
+	if err := json.Unmarshal(known, &out); err != nil {
+		return nil, err
+	}
+	for key, value := range a.Extra {
+		if !IsBuiltinUserGroupAttribute(key) {
+			out[key] = value
+		}
+	}
+	return json.Marshal(out)
+}
+
+// UnmarshalJSON decodes the built-in attributes and keeps every other key in
+// Extra.
+func (a *UserGroupAttributes) UnmarshalJSON(data []byte) error {
+	var known userGroupKnownAttributes
+	if err := json.Unmarshal(data, &known); err != nil {
+		return err
+	}
+	var all map[string]json.RawMessage
+	if err := json.Unmarshal(data, &all); err != nil {
+		return err
+	}
+	*a = UserGroupAttributes(known)
+	a.Extra = nil
+	for key, value := range all {
+		if IsBuiltinUserGroupAttribute(key) {
+			continue
+		}
+		if a.Extra == nil {
+			a.Extra = map[string]json.RawMessage{}
+		}
+		a.Extra[key] = value
+	}
+	return nil
 }
 
 // SudoAttribute grants administrator permissions on bound systems.
