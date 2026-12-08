@@ -142,8 +142,17 @@ var dataSourceCases = []dataSourceCase{
 		name: "application", newDS: NewApplicationDataSource, typeName: "jumpcloud_application",
 		collection: "/applications",
 		seed: fakejc.Item{"name": "custom-saml", "displayLabel": "Custom SAML", "logo": fakejc.Item{"url": "https://img.example.com/a.png"},
-			"sso": fakejc.Item{"type": "saml", "url": "https://sso.jumpcloud.com/saml2/custom"}},
-		want: map[string]string{"name": "custom-saml", "display_label": "Custom SAML", "sso_url": "https://sso.jumpcloud.com/saml2/custom"},
+			"sso":         fakejc.Item{"type": "saml", "url": "https://sso.jumpcloud.com/saml2/custom"},
+			"description": "Finance portal", "beta": false, "learnMore": "https://docs.example.com/saml", "color": nil,
+			"config": fakejc.Item{
+				"spEntityId":             fakejc.Item{"label": "SP Entity ID", "type": "text", "value": "finance-sp", "visible": true},
+				"acsUrl":                 fakejc.Item{"label": "ACS URL", "type": "text", "value": "https://finance.example.com/acs"},
+				"signResponse":           fakejc.Item{"type": "boolean", "value": true},
+				"authClaimConfiguration": fakejc.Item{"type": "authClaim", "visible": false},
+			}},
+		want: map[string]string{"name": "custom-saml", "display_label": "Custom SAML", "sso_url": "https://sso.jumpcloud.com/saml2/custom",
+			"description": "Finance portal", "learn_more": "https://docs.example.com/saml",
+			"config": `{"acsUrl":"https://finance.example.com/acs","signResponse":true,"spEntityId":"finance-sp"}`},
 	},
 }
 

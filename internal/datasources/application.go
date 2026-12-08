@@ -5,6 +5,7 @@ package datasources
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -26,6 +27,11 @@ type ApplicationDataSourceModel struct {
 	SsoURL       types.String `tfsdk:"sso_url"`
 	Logo         types.Object `tfsdk:"logo"`
 	SSO          types.Object `tfsdk:"sso"`
+	Description  types.String `tfsdk:"description"`
+	Beta         types.Bool   `tfsdk:"beta"`
+	LearnMore    types.String `tfsdk:"learn_more"`
+	Color        types.String `tfsdk:"color"`
+	Config       types.String `tfsdk:"config"`
 }
 
 func NewApplicationDataSource() datasource.DataSource {
@@ -54,6 +60,26 @@ func (d *ApplicationDataSource) Schema(_ context.Context, _ datasource.SchemaReq
 			},
 			"sso_url": schema.StringAttribute{
 				Description: "SSO URL for the application.",
+				Computed:    true,
+			},
+			"description": schema.StringAttribute{
+				Description: "The description of the application.",
+				Computed:    true,
+			},
+			"beta": schema.BoolAttribute{
+				Description: "Whether the application is in beta.",
+				Computed:    true,
+			},
+			"learn_more": schema.StringAttribute{
+				Description: "URL of the documentation for the application.",
+				Computed:    true,
+			},
+			"color": schema.StringAttribute{
+				Description: "The color of the application tile in the user portal.",
+				Computed:    true,
+			},
+			"config": schema.StringAttribute{
+				Description: "JSON object that maps each connector setting, such as `acsUrl` or `spEntityId`, to its value. Use `jsondecode` to read a setting.",
 				Computed:    true,
 			},
 			"logo": schema.SingleNestedAttribute{
@@ -188,6 +214,26 @@ func (d *ApplicationDataSource) Read(ctx context.Context, req datasource.ReadReq
 		config.SSO = types.ObjectNull(dsAppSSOAttrTypes())
 	}
 
+	details, err := d.client.GetApplicationDetails(ctx, app.ID)
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading application", err.Error())
+		return
+	}
+	config.Description = stringOrNull(details.Description)
+	config.Beta = types.BoolValue(details.Beta)
+	config.LearnMore = stringOrNull(details.LearnMore)
+	config.Color = stringOrNull(details.Color)
+	config.Config = types.StringNull()
+	if len(details.Config) > 0 {
+		// encoding/json sorts map keys, so the value is stable between reads.
+		b, err := json.Marshal(details.Config)
+		if err != nil {
+			resp.Diagnostics.AddError("Error reading application", "Encoding the connector settings: "+err.Error())
+			return
+		}
+		config.Config = types.StringValue(string(b))
+	}
+
 	resp.Diagnostics.Append(resp.State.Set(ctx, &config)...)
 }
 
@@ -206,4 +252,12 @@ func dsAppSSOAttrTypes() map[string]attr.Type {
 		"client_id":     types.StringType,
 		"redirect_uris": types.ListType{ElemType: types.StringType},
 	}
+}
+
+// stringOrNull returns null for an empty string.
+func stringOrNull(s string) types.String {
+	if s == "" {
+		return types.StringNull()
+	}
+	return types.StringValue(s)
 }
