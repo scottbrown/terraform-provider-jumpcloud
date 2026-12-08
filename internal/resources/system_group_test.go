@@ -67,7 +67,8 @@ func TestSystemGroupResource_ModelToAPI(t *testing.T) {
 			MemberQuery:      types.StringNull(),
 		}
 
-		group := r.modelToAPI(&model)
+		group, diags := r.modelToAPI(&model)
+		requireNoDiags(t, "modelToAPI", diags)
 
 		if group.Name != "Production" {
 			t.Errorf("expected name 'Production', got %q", group.Name)
@@ -91,7 +92,8 @@ func TestSystemGroupResource_ModelToAPI(t *testing.T) {
 			MemberQuery:      types.StringValue(`{"queryType":"Filter","filters":["osFamily:$eq:darwin"]}`),
 		}
 
-		group := r.modelToAPI(&model)
+		group, diags := r.modelToAPI(&model)
+		requireNoDiags(t, "modelToAPI", diags)
 
 		if group.MembershipMethod != "DYNAMIC_AUTOMATED" {
 			t.Errorf("expected membership_method 'DYNAMIC_AUTOMATED', got %q", group.MembershipMethod)
@@ -118,7 +120,8 @@ func TestSystemGroupResource_ModelToAPI(t *testing.T) {
 			MemberQuery:      types.StringValue(`{"queryType":"Search","searchFilters":"{\"filter\":{\"and\":[\"osFamily:$eq:darwin\"]}}"}`),
 		}
 
-		group := r.modelToAPI(&model)
+		group, diags := r.modelToAPI(&model)
+		requireNoDiags(t, "modelToAPI", diags)
 
 		if group.MemberQuery == nil {
 			t.Fatal("expected member_query to not be nil")
@@ -261,7 +264,7 @@ func TestSystemGroupResource_Lifecycle(t *testing.T) {
 		Name:             types.StringValue("servers"),
 		Description:      types.StringValue("Linux servers"),
 		MembershipMethod: types.StringValue("DYNAMIC_AUTOMATED"),
-		MemberQuery:      types.StringValue(`{"queryType":"FilterQuery","filters":["os:$eq:Ubuntu"]}`),
+		MemberQuery:      types.StringValue(`{"queryType":"Filter","filters":["os:$eq:Ubuntu"]}`),
 	})
 	id := h.decode(state).ID.ValueString()
 
@@ -282,4 +285,54 @@ func TestSystemGroupResource_Lifecycle(t *testing.T) {
 
 	h.delete(state)
 	h.requireRemovedAfterDelete(state)
+}
+
+func TestSystemGroupResource_NewFields(t *testing.T) {
+	h := newHarness[SystemGroupResourceModel](t, NewSystemGroupResource())
+
+	state := h.create(SystemGroupResourceModel{
+		Name:             types.StringValue("macs"),
+		Email:            types.StringValue("it@example.com"),
+		MembershipMethod: types.StringValue("DYNAMIC_REVIEW_REQUIRED"),
+		MemberQuery:      types.StringValue(`{"filters":["osFamily:$eq:darwin"], "queryType":"Filter"}`),
+		MemberQueryExemptions: []graphObjectModel{
+			{ID: types.StringValue("sys-1"), Type: types.StringValue("system")},
+		},
+		MemberSuggestionsNotify: types.BoolValue(true),
+		Attributes:              types.StringValue(`{ "custom": "value" }`),
+	})
+	id := h.decode(state).ID.ValueString()
+
+	upstream := h.fake.Get("/systemgroups", id)
+	if upstream["email"] != "it@example.com" || upstream["memberSuggestionsNotify"] != true {
+		t.Errorf("unexpected upstream group: %v", upstream)
+	}
+	if _, ok := upstream["memberQueryExemptions"]; !ok {
+		t.Error("expected upstream memberQueryExemptions")
+	}
+
+	read := h.read(state)
+	if !read.Raw.Equal(state.Raw) {
+		t.Errorf("read changed state (drift):\nbefore: %v\nafter:  %v", state.Raw, read.Raw)
+	}
+
+	state = h.update(read, SystemGroupResourceModel{
+		Name:                    types.StringValue("macs"),
+		MembershipMethod:        types.StringValue("STATIC"),
+		MemberSuggestionsNotify: types.BoolValue(false),
+	})
+	got := h.decode(h.read(state))
+	if !got.Attributes.IsNull() || !got.Email.IsNull() || !got.MemberQuery.IsNull() || got.MemberQueryExemptions != nil {
+		t.Errorf("expected removed fields to be null, got %+v", got)
+	}
+}
+
+func TestSystemGroupResource_InvalidJSON(t *testing.T) {
+	h := newHarness[SystemGroupResourceModel](t, NewSystemGroupResource())
+	requireErrorDiag(t, "member_query", h.createDiags(SystemGroupResourceModel{
+		Name: types.StringValue("g"), MemberQuery: types.StringValue("{"),
+	}))
+	requireErrorDiag(t, "attributes", h.createDiags(SystemGroupResourceModel{
+		Name: types.StringValue("g"), Attributes: types.StringValue("[1]"),
+	}))
 }

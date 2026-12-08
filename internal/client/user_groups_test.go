@@ -52,7 +52,7 @@ func TestGetUserGroup_MemberQuery(t *testing.T) {
 		},
 		{
 			name:          "search",
-			memberQuery:   `{"queryType":"Search","searchFilters":{"filter":{"and":["state:$ne:SUSPENDED"]}}}`,
+			memberQuery:   `{"queryType":"Search","searchFilters":"{\"filter\":{\"and\":[\"state:$ne:SUSPENDED\"]}}"}`,
 			wantQueryType: "Search",
 		},
 		{

@@ -9,19 +9,19 @@ import (
 )
 
 type SystemGroup struct {
-	ID                      string                  `json:"id,omitempty"`
-	Name                    string                  `json:"name"`
-	Description             string                  `json:"description,omitempty"`
-	MembershipMethod        string                  `json:"membershipMethod,omitempty"`
-	MemberQuery             *SystemGroupMemberQuery `json:"memberQuery,omitempty"`
-	MemberSuggestionsNotify bool                    `json:"memberSuggestionsNotify,omitempty"`
+	ID                      string         `json:"id,omitempty"`
+	Name                    string         `json:"name"`
+	Description             string         `json:"description,omitempty"`
+	Email                   string         `json:"email,omitempty"`
+	MembershipMethod        string         `json:"membershipMethod,omitempty"`
+	Attributes              map[string]any `json:"attributes,omitempty"`
+	MemberQuery             *MemberQuery   `json:"memberQuery,omitempty"`
+	MemberQueryExemptions   []GraphObject  `json:"memberQueryExemptions,omitempty"`
+	MemberSuggestionsNotify bool           `json:"memberSuggestionsNotify,omitempty"`
 }
 
-type SystemGroupMemberQuery struct {
-	QueryType     string   `json:"queryType,omitempty"`
-	Filters       []string `json:"filters,omitempty"`
-	SearchFilters string   `json:"searchFilters,omitempty"`
-}
+// SystemGroupMemberQuery is kept as an alias of MemberQuery.
+type SystemGroupMemberQuery = MemberQuery
 
 type SystemGroupMembership struct {
 	ID   string `json:"id"`
