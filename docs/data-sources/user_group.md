@@ -29,4 +29,7 @@ data "jumpcloud_user_group" "example" {
 ### Read-Only
 
 - `description` (String) The description of the user group.
+- `email` (String) The email address of the user group.
+- `member_query` (String) JSON-encoded dynamic membership query of the user group.
+- `member_suggestions_notify` (Boolean) Whether notification emails are sent for membership suggestions.
 - `membership_method` (String) Membership method of the user group.

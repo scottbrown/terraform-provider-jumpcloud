@@ -9,19 +9,55 @@ import (
 )
 
 type UserGroup struct {
-	ID               string                `json:"id,omitempty"`
-	Name             string                `json:"name"`
-	Description      string                `json:"description,omitempty"`
-	MembershipMethod string                `json:"membershipMethod,omitempty"`
-	Attributes       map[string]any        `json:"attributes,omitempty"`
-	MemberQuery      *UserGroupMemberQuery `json:"memberQuery,omitempty"`
+	ID                      string               `json:"id,omitempty"`
+	Name                    string               `json:"name"`
+	Description             string               `json:"description,omitempty"`
+	Email                   string               `json:"email,omitempty"`
+	MembershipMethod        string               `json:"membershipMethod,omitempty"`
+	Attributes              *UserGroupAttributes `json:"attributes,omitempty"`
+	MemberQuery             *MemberQuery         `json:"memberQuery,omitempty"`
+	MemberQueryExemptions   []GraphObject        `json:"memberQueryExemptions,omitempty"`
+	MemberSuggestionsNotify bool                 `json:"memberSuggestionsNotify,omitempty"`
 }
 
-// UserGroupMemberQuery is the dynamic membership rule of a user group. The API
-// returns each filter as one string in the form "field:$operator:value".
-type UserGroupMemberQuery struct {
-	QueryType string   `json:"queryType,omitempty"`
-	Filters   []string `json:"filters,omitempty"`
+// UserGroupMemberQuery is kept as an alias of MemberQuery.
+type UserGroupMemberQuery = MemberQuery
+
+// UserGroupAttributes are the graph attributes of a user group.
+type UserGroupAttributes struct {
+	Sudo         *SudoAttribute   `json:"sudo,omitempty"`
+	PosixGroups  []PosixGroup     `json:"posixGroups,omitempty"`
+	LdapGroups   []LdapGroup      `json:"ldapGroups,omitempty"`
+	Radius       *RadiusAttribute `json:"radius,omitempty"`
+	SambaEnabled *bool            `json:"sambaEnabled,omitempty"`
+}
+
+// SudoAttribute grants administrator permissions on bound systems.
+type SudoAttribute struct {
+	Enabled         bool `json:"enabled"`
+	WithoutPassword bool `json:"withoutPassword"`
+}
+
+// PosixGroup is a POSIX group to provision on bound resources.
+type PosixGroup struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+// LdapGroup is an LDAP group to provision on a bound LDAP instance.
+type LdapGroup struct {
+	Name string `json:"name"`
+}
+
+// RadiusAttribute holds RADIUS reply attributes.
+type RadiusAttribute struct {
+	Reply []RadiusReply `json:"reply,omitempty"`
+}
+
+// RadiusReply is one RADIUS reply attribute.
+type RadiusReply struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
 }
 
 type UserGroupMembership struct {

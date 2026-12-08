@@ -26,15 +26,15 @@ resource "jumpcloud_system_group" "mac_devices" {
   membership_method = "DYNAMIC_AUTOMATED"
 
   member_query = jsonencode({
-    queryType = "FilterQuery"
-    filters = [
-      {
-        field    = "os"
-        operator = "eq"
-        value    = "Mac OS X"
-      }
-    ]
+    queryType = "Filter"
+    filters   = ["os:$eq:Mac OS X"]
   })
+
+  member_query_exemptions = [
+    { id = "5f0c1b2a3d4e5f6a7b8c9d0e", type = "system" },
+  ]
+  member_suggestions_notify = true
+  email                     = "it@example.com"
 }
 ```
 
@@ -47,13 +47,25 @@ resource "jumpcloud_system_group" "mac_devices" {
 
 ### Optional
 
+- `attributes` (String) JSON-encoded graph attributes of the system group.
 - `description` (String) The description of the system group.
+- `email` (String) The email address of the system group.
 - `member_query` (String) JSON-encoded dynamic membership query. Required when membership_method is DYNAMIC_REVIEW_REQUIRED or DYNAMIC_AUTOMATED.
+- `member_query_exemptions` (Attributes Set) Objects that are exempt from the dynamic membership query. (see [below for nested schema](#nestedatt--member_query_exemptions))
+- `member_suggestions_notify` (Boolean) Send notification emails for membership suggestions. Defaults to false.
 - `membership_method` (String) Membership method: STATIC, DYNAMIC_REVIEW_REQUIRED, or DYNAMIC_AUTOMATED.
 
 ### Read-Only
 
 - `id` (String) The ID of the system group.
+
+<a id="nestedatt--member_query_exemptions"></a>
+### Nested Schema for `member_query_exemptions`
+
+Required:
+
+- `id` (String) The ID of the exempt object.
+- `type` (String) The type of the exempt object, for example system.
 
 ## Import
 

@@ -35,5 +35,7 @@ data "jumpcloud_system_group" "by_id" {
 ### Read-Only
 
 - `description` (String) The description of the system group.
+- `email` (String) The email address of the system group.
 - `member_query` (String) JSON-encoded dynamic membership query.
+- `member_suggestions_notify` (Boolean) Whether notification emails are sent for membership suggestions.
 - `membership_method` (String) Membership method: STATIC, DYNAMIC_REVIEW_REQUIRED, or DYNAMIC_AUTOMATED.
