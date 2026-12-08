@@ -1,3 +1,9 @@
+## 0.1.3 (Unreleased)
+
+BUG FIXES:
+
+* resource/jumpcloud_user_group: Reading or importing a group whose member query is a `Filter` list no longer fails with an unmarshalling error. The API returns each filter as a string; the client decoded them as objects. ([#63](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/63))
+
 ## 0.1.2 (December 4, 2026)
 
 BUG FIXES:

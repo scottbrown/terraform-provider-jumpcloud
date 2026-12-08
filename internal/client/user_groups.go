@@ -17,15 +17,11 @@ type UserGroup struct {
 	MemberQuery      *UserGroupMemberQuery `json:"memberQuery,omitempty"`
 }
 
+// UserGroupMemberQuery is the dynamic membership rule of a user group. The API
+// returns each filter as one string in the form "field:$operator:value".
 type UserGroupMemberQuery struct {
-	QueryType string              `json:"queryType,omitempty"`
-	Filters   []MemberQueryFilter `json:"filters,omitempty"`
-}
-
-type MemberQueryFilter struct {
-	Field    string `json:"field"`
-	Operator string `json:"operator"`
-	Value    string `json:"value"`
+	QueryType string   `json:"queryType,omitempty"`
+	Filters   []string `json:"filters,omitempty"`
 }
 
 type UserGroupMembership struct {
