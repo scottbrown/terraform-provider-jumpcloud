@@ -1,3 +1,17 @@
+## 0.4.1 (Unreleased)
+
+NOTES:
+
+* resource/jumpcloud_user_group: Custom attributes are shown only when the resource has an `attributes` block. Without one they are still kept on update, but they do not appear in state.
+
+ENHANCEMENTS:
+
+* resource/jumpcloud_user_group: Add `attributes.custom_attributes`, a map of the group's string-valued custom attributes. When it is left out, it shows the values JumpCloud holds and keeps them. ([#80](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/80))
+
+BUG FIXES:
+
+* resource/jumpcloud_user_group: An update no longer removes the custom attributes of a group. The provider did not model them, so the `attributes` object it sent left them out. It now reads the group before an update and carries them over, including those whose value is not a string. ([#80](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/80))
+
 ## 0.4.0 (December 8, 2026)
 
 NOTES:

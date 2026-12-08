@@ -7,6 +7,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/scottbrown/terraform-provider-jumpcloud/internal/client"
@@ -205,11 +206,12 @@ func TestUserGroupResource_DynamicGroupAndAttributes(t *testing.T) {
 		},
 		MemberSuggestionsNotify: types.BoolValue(true),
 		Attributes: &userGroupAttributesModel{
-			Sudo:         &sudoModel{Enabled: types.BoolValue(true), WithoutPassword: types.BoolValue(false)},
-			PosixGroups:  []posixGroupModel{{ID: types.Int64Value(5001), Name: types.StringValue("eng")}},
-			LdapGroups:   []string{"eng-ldap"},
-			RadiusReply:  []radiusReplyModel{{Name: types.StringValue("Filter-Id"), Value: types.StringValue("eng")}},
-			SambaEnabled: types.BoolValue(false),
+			Sudo:             &sudoModel{Enabled: types.BoolValue(true), WithoutPassword: types.BoolValue(false)},
+			PosixGroups:      []posixGroupModel{{ID: types.Int64Value(5001), Name: types.StringValue("eng")}},
+			LdapGroups:       []string{"eng-ldap"},
+			RadiusReply:      []radiusReplyModel{{Name: types.StringValue("Filter-Id"), Value: types.StringValue("eng")}},
+			SambaEnabled:     types.BoolValue(false),
+			CustomAttributes: types.MapNull(types.StringType),
 		},
 	}
 
@@ -270,10 +272,164 @@ func TestUserGroupResource_EmptyAttributesBlockIsKept(t *testing.T) {
 	h := newHarness[UserGroupResourceModel](t, NewUserGroupResource())
 	state := h.create(UserGroupResourceModel{
 		Name:       types.StringValue("g"),
-		Attributes: &userGroupAttributesModel{SambaEnabled: types.BoolNull()},
+		Attributes: &userGroupAttributesModel{SambaEnabled: types.BoolNull(), CustomAttributes: types.MapNull(types.StringType)},
 	})
 	read := h.read(state)
 	if !read.Raw.Equal(state.Raw) {
 		t.Errorf("read changed state (drift):\nbefore: %v\nafter:  %v", state.Raw, read.Raw)
 	}
+}
+
+func stringMap(values map[string]string) types.Map {
+	elems := map[string]attr.Value{}
+	for k, v := range values {
+		elems[k] = types.StringValue(v)
+	}
+	return types.MapValueMust(types.StringType, elems)
+}
+
+func upstreamUserGroupAttributes(t *testing.T, h *harness[UserGroupResourceModel], id string) map[string]any {
+	t.Helper()
+	attrs, ok := h.fake.Get("/usergroups", id)["attributes"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected upstream attributes object, got %T", h.fake.Get("/usergroups", id)["attributes"])
+	}
+	return attrs
+}
+
+// A configuration that does not declare custom attributes must not remove
+// them (issue #80). The fake's PUT replaces the whole item, as the worst case.
+func TestUserGroupResource_UpdateKeepsUndeclaredCustomAttributes(t *testing.T) {
+	const role = "arn:aws:iam::123456789012:role/example"
+
+	t.Run("without an attributes block", func(t *testing.T) {
+		h := newHarness[UserGroupResourceModel](t, NewUserGroupResource())
+		id := h.fake.Seed("/usergroups", map[string]any{
+			"name": "g",
+			"attributes": map[string]any{
+				"ExampleRole": role,
+				"nested":      map[string]any{"a": float64(1)},
+			},
+		})
+		state := h.importState(id)
+		if got := h.decode(state).Attributes; got != nil {
+			t.Fatalf("expected attributes to stay null without built-in attributes, got %+v", got)
+		}
+
+		state = h.update(state, UserGroupResourceModel{Name: types.StringValue("g"), Description: types.StringValue("changed")})
+
+		attrs := upstreamUserGroupAttributes(t, h, id)
+		if attrs["ExampleRole"] != role {
+			t.Errorf("expected ExampleRole to survive the update, got %v", attrs["ExampleRole"])
+		}
+		if _, ok := attrs["nested"].(map[string]any); !ok {
+			t.Errorf("expected the non-string custom attribute to survive the update, got %v", attrs["nested"])
+		}
+		read := h.read(state)
+		if !read.Raw.Equal(state.Raw) {
+			t.Errorf("read changed state (drift):\nbefore: %v\nafter:  %v", state.Raw, read.Raw)
+		}
+	})
+
+	t.Run("with an attributes block", func(t *testing.T) {
+		h := newHarness[UserGroupResourceModel](t, NewUserGroupResource())
+		model := UserGroupResourceModel{
+			Name: types.StringValue("g"),
+			Attributes: &userGroupAttributesModel{
+				LdapGroups:       []string{"Example Group"},
+				SambaEnabled:     types.BoolNull(),
+				CustomAttributes: types.MapNull(types.StringType),
+			},
+		}
+		state := h.create(model)
+		id := h.decode(state).ID.ValueString()
+
+		// A custom attribute is added outside Terraform.
+		item := h.fake.Get("/usergroups", id)
+		attrs, ok := item["attributes"].(map[string]any)
+		if !ok {
+			t.Fatalf("expected upstream attributes object, got %T", item["attributes"])
+		}
+		attrs["ExampleRole"] = role
+		item["attributes"] = attrs
+		h.fake.Seed("/usergroups", item)
+
+		state = h.read(state)
+		got := h.decode(state).Attributes.CustomAttributes
+		if !got.Equal(stringMap(map[string]string{"ExampleRole": role})) {
+			t.Errorf("expected read to show the custom attribute, got %v", got)
+		}
+
+		model.Description = types.StringValue("changed")
+		state = h.update(state, model)
+		if got := upstreamUserGroupAttributes(t, h, id)["ExampleRole"]; got != role {
+			t.Errorf("expected ExampleRole to survive the update, got %v", got)
+		}
+		if got := h.decode(state).Attributes.CustomAttributes; !got.Equal(stringMap(map[string]string{"ExampleRole": role})) {
+			t.Errorf("expected state to keep the custom attribute, got %v", got)
+		}
+	})
+}
+
+func TestUserGroupResource_CustomAttributes(t *testing.T) {
+	h := newHarness[UserGroupResourceModel](t, NewUserGroupResource())
+	model := func(custom types.Map) UserGroupResourceModel {
+		return UserGroupResourceModel{
+			Name: types.StringValue("g"),
+			Attributes: &userGroupAttributesModel{
+				LdapGroups:       []string{"Example Group"},
+				SambaEnabled:     types.BoolNull(),
+				CustomAttributes: custom,
+			},
+		}
+	}
+
+	state := h.create(model(stringMap(map[string]string{"RoleA": "a", "RoleB": "b"})))
+	id := h.decode(state).ID.ValueString()
+	attrs := upstreamUserGroupAttributes(t, h, id)
+	if attrs["RoleA"] != "a" || attrs["RoleB"] != "b" {
+		t.Errorf("expected custom attributes upstream, got %v", attrs)
+	}
+	if _, ok := attrs["ldapGroups"]; !ok {
+		t.Errorf("expected built-in attributes next to the custom ones, got %v", attrs)
+	}
+	read := h.read(state)
+	if !read.Raw.Equal(state.Raw) {
+		t.Errorf("read changed state (drift):\nbefore: %v\nafter:  %v", state.Raw, read.Raw)
+	}
+
+	// A non-string custom attribute cannot be modelled; it must survive.
+	item := h.fake.Get("/usergroups", id)
+	attrs["nested"] = map[string]any{"a": float64(1)}
+	item["attributes"] = attrs
+	h.fake.Seed("/usergroups", item)
+
+	// Replace: RoleA changes, RoleB goes, RoleC arrives.
+	state = h.update(read, model(stringMap(map[string]string{"RoleA": "a2", "RoleC": "c"})))
+	attrs = upstreamUserGroupAttributes(t, h, id)
+	if attrs["RoleA"] != "a2" || attrs["RoleC"] != "c" {
+		t.Errorf("expected updated custom attributes upstream, got %v", attrs)
+	}
+	if _, ok := attrs["RoleB"]; ok {
+		t.Errorf("expected RoleB to be removed, got %v", attrs)
+	}
+	if _, ok := attrs["nested"]; !ok {
+		t.Errorf("expected the non-string custom attribute to be kept, got %v", attrs)
+	}
+
+	// An explicitly empty map removes the string-valued custom attributes.
+	state = h.update(state, model(stringMap(nil)))
+	attrs = upstreamUserGroupAttributes(t, h, id)
+	if _, ok := attrs["RoleA"]; ok {
+		t.Errorf("expected custom attributes to be removed, got %v", attrs)
+	}
+	if _, ok := attrs["nested"]; !ok {
+		t.Errorf("expected the non-string custom attribute to be kept, got %v", attrs)
+	}
+	if got := h.decode(h.read(state)).Attributes.CustomAttributes; got.IsNull() || len(got.Elements()) != 0 {
+		t.Errorf("expected an empty custom_attributes map, got %v", got)
+	}
+
+	_, diags := h.updateDiags(state, model(stringMap(map[string]string{"sudo": "x"})))
+	requireErrorDiag(t, "built-in name as custom attribute", diags)
 }

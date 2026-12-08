@@ -7,11 +7,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/mapplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -43,6 +47,9 @@ type userGroupAttributesModel struct {
 	LdapGroups   []string           `tfsdk:"ldap_groups"`
 	RadiusReply  []radiusReplyModel `tfsdk:"radius_reply"`
 	SambaEnabled types.Bool         `tfsdk:"samba_enabled"`
+	// CustomAttributes is a map of string to string. Null or unknown means
+	// "not set in the configuration": the values JumpCloud holds are kept.
+	CustomAttributes types.Map `tfsdk:"custom_attributes"`
 }
 
 type sudoModel struct {
@@ -182,6 +189,21 @@ func (r *UserGroupResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 						Description: "Enable Samba attributes for LDAP users.",
 						Optional:    true,
 					},
+					"custom_attributes": schema.MapAttribute{
+						Description: "Custom attributes of the group, for example a role that feeds a SAML attribute statement. " +
+							"Keys are the attribute names as JumpCloud stores them. " +
+							"When left out, the custom attributes that JumpCloud holds are kept and shown here. " +
+							"When set, the string-valued custom attributes of the group are replaced with this map; " +
+							"set it to `{}` to remove them. Custom attributes whose value is not a string are never changed.",
+						Optional:    true,
+						Computed:    true,
+						ElementType: types.StringType,
+						// The non-null variant keeps the value unknown when the
+						// attributes block is new, where the prior state is null.
+						PlanModifiers: []planmodifier.Map{
+							mapplanmodifier.UseNonNullStateForUnknown(),
+						},
+					},
 				},
 			},
 		},
@@ -207,7 +229,7 @@ func (r *UserGroupResource) Create(ctx context.Context, req resource.CreateReque
 		return
 	}
 
-	group, diags := userGroupModelToAPI(&plan)
+	group, diags := userGroupModelToAPI(&plan, nil)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -257,7 +279,15 @@ func (r *UserGroupResource) Update(ctx context.Context, req resource.UpdateReque
 		return
 	}
 
-	group, diags := userGroupModelToAPI(&plan)
+	// The PUT body replaces the attributes object, so read the group first
+	// and carry over the attribute keys that the plan does not manage.
+	current, err := r.client.GetUserGroup(ctx, state.ID.ValueString())
+	if err != nil {
+		resp.Diagnostics.AddError("Error reading user group before update", err.Error())
+		return
+	}
+
+	group, diags := userGroupModelToAPI(&plan, current.Attributes)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -305,7 +335,10 @@ func (r *UserGroupResource) ImportState(ctx context.Context, req resource.Import
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-func userGroupModelToAPI(model *UserGroupResourceModel) (*client.UserGroup, diag.Diagnostics) {
+// userGroupModelToAPI builds the request body for model. current holds the
+// attributes of the group as JumpCloud has them, or nil on create; its custom
+// attributes are carried over unless the model replaces them.
+func userGroupModelToAPI(model *UserGroupResourceModel, current *client.UserGroupAttributes) (*client.UserGroup, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	group := &client.UserGroup{
 		Name:                    model.Name.ValueString(),
@@ -325,6 +358,7 @@ func userGroupModelToAPI(model *UserGroupResourceModel) (*client.UserGroup, diag
 		group.MemberQuery = &mq
 	}
 
+	var custom types.Map
 	if a := model.Attributes; a != nil {
 		attrs := &client.UserGroupAttributes{}
 		if a.Sudo != nil {
@@ -350,6 +384,19 @@ func userGroupModelToAPI(model *UserGroupResourceModel) (*client.UserGroup, diag
 			attrs.SambaEnabled = &v
 		}
 		group.Attributes = attrs
+		custom = a.CustomAttributes
+	}
+
+	extra, extraDiags := userGroupExtraAttributes(custom, current)
+	diags.Append(extraDiags...)
+	if diags.HasError() {
+		return nil, diags
+	}
+	if len(extra) > 0 {
+		if group.Attributes == nil {
+			group.Attributes = &client.UserGroupAttributes{}
+		}
+		group.Attributes.Extra = extra
 	}
 
 	return group, diags
@@ -431,5 +478,78 @@ func userGroupAttributesFromAPI(attrs *client.UserGroupAttributes, prior *userGr
 	if !set && !priorSet {
 		return nil
 	}
+	out.CustomAttributes = userGroupCustomAttributesFromAPI(attrs.Extra)
 	return out
 }
+
+// userGroupExtraAttributes returns the non-built-in attribute keys to send.
+// It starts from the keys JumpCloud holds. When custom is set in the
+// configuration, it replaces the string-valued keys; a key whose value is not
+// a string cannot be modelled and is always kept.
+func userGroupExtraAttributes(custom types.Map, current *client.UserGroupAttributes) (map[string]json.RawMessage, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	extra := map[string]json.RawMessage{}
+	if current != nil {
+		for key, value := range current.Extra {
+			extra[key] = value
+		}
+	}
+	if custom.IsNull() || custom.IsUnknown() {
+		return extra, diags
+	}
+
+	for key, value := range extra {
+		if _, ok := jsonString(value); ok {
+			delete(extra, key)
+		}
+	}
+	for key, value := range custom.Elements() {
+		if client.IsBuiltinUserGroupAttribute(key) {
+			diags.AddAttributeError(pathCustomAttributes, "Invalid custom attribute name",
+				fmt.Sprintf("%q is a built-in attribute of a user group and cannot be set as a custom attribute.", key))
+			continue
+		}
+		str, ok := value.(types.String)
+		if !ok || str.IsNull() || str.IsUnknown() {
+			diags.AddAttributeError(pathCustomAttributes, "Invalid custom attribute value",
+				fmt.Sprintf("The value of custom attribute %q must be a known string.", key))
+			continue
+		}
+		encoded, err := json.Marshal(str.ValueString())
+		if err != nil {
+			diags.AddAttributeError(pathCustomAttributes, "Invalid custom attribute value", err.Error())
+			continue
+		}
+		extra[key] = encoded
+	}
+	return extra, diags
+}
+
+// userGroupCustomAttributesFromAPI returns the string-valued custom
+// attributes. The result is never null, so that a configuration that leaves
+// custom_attributes out plans no change.
+func userGroupCustomAttributesFromAPI(extra map[string]json.RawMessage) types.Map {
+	keys := make([]string, 0, len(extra))
+	for key := range extra {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	elems := map[string]attr.Value{}
+	for _, key := range keys {
+		if value, ok := jsonString(extra[key]); ok {
+			elems[key] = types.StringValue(value)
+		}
+	}
+	return types.MapValueMust(types.StringType, elems)
+}
+
+// jsonString decodes raw when it is a JSON string.
+func jsonString(raw json.RawMessage) (string, bool) {
+	var value *string
+	if err := json.Unmarshal(raw, &value); err != nil || value == nil {
+		return "", false
+	}
+	return *value, true
+}
+
+var pathCustomAttributes = path.Root("attributes").AtName("custom_attributes")
