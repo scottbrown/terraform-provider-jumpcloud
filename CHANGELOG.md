@@ -1,4 +1,8 @@
-## 0.4.0 (Unreleased)
+## 0.4.0 (December 8, 2026)
+
+NOTES:
+
+* resource/jumpcloud_user_group, resource/jumpcloud_system_group: After upgrading, a group that already has a member query, member query exemptions, an email or attributes in JumpCloud, and whose configuration does not set them, shows a plan that removes them. Add the attributes to the configuration before you apply. `terraform plan` shows the values JumpCloud holds.
 
 ENHANCEMENTS:
 
