@@ -58,3 +58,12 @@ func attrStringList(ctx context.Context, attrs map[string]attr.Value, name strin
 	}
 	return out, true
 }
+
+// stringOrNull returns a null string for the empty string, which is how the
+// JumpCloud API reports an unset optional string.
+func stringOrNull(s string) types.String {
+	if s == "" {
+		return types.StringNull()
+	}
+	return types.StringValue(s)
+}

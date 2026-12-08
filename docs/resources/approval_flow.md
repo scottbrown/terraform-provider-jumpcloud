@@ -21,12 +21,24 @@ resource "jumpcloud_approval_flow" "example" {
   resource_type = "user_group"
   status        = "active"
 
-  time_based_access  = true
-  fixed_duration     = false
+  # Grant access for one hour. Durations are ISO 8601, such as PT1H or P1D.
+  time_based_access = true
+  ttl_config        = "TTL_CONFIG_FIXED_DURATION"
+  fixed_duration    = "PT1H"
+
   non_admin_approval = false
   slack_enabled      = true
 
   visible_to = [jumpcloud_user_group.engineering.id]
+
+  approvers = [
+    {
+      resource_type = "user_group"
+      resource_id   = jumpcloud_user_group.prod_approvers.id
+      order         = 1
+      require_all   = false
+    },
+  ]
 }
 ```
 
@@ -43,18 +55,34 @@ resource "jumpcloud_approval_flow" "example" {
 ### Optional
 
 - `approver_requirement` (String) Approver requirement: at_least_one or all.
+- `approvers` (Attributes List) Who approves requests made through this flow. Omit to keep the approvers JumpCloud holds. (see [below for nested schema](#nestedatt--approvers))
 - `category` (String) The category of the approval flow.
 - `description` (String) Description of the approval flow.
-- `fixed_duration` (Boolean) Whether the duration is fixed (vs. user-selectable).
+- `fixed_duration` (String) How long access is granted for, as an ISO 8601 duration (for example `PT1H` for one hour or `P1D` for one day). Omit to keep the value JumpCloud holds.
+- `multi_select_durations` (List of String) The durations a requester can choose from, as ISO 8601 durations. Omit to keep the value JumpCloud holds.
 - `non_admin_approval` (Boolean) Whether non-admin users can approve requests.
 - `slack_enabled` (Boolean) Whether Slack notifications are enabled.
 - `status` (String) Status of the approval flow: active or inactive.
 - `time_based_access` (Boolean) Whether access is time-limited.
+- `ttl_config` (String) How the access duration is chosen when `time_based_access` is true, as the JumpCloud API names it (for example `TTL_CONFIG_FIXED_DURATION`). Omit to keep the value JumpCloud holds.
 - `visible_to` (List of String) List of group IDs that can see and submit this approval flow.
 
 ### Read-Only
 
 - `id` (String) The ID of the approval flow.
+
+<a id="nestedatt--approvers"></a>
+### Nested Schema for `approvers`
+
+Required:
+
+- `resource_type` (String) The type of approver, as the JumpCloud API names it (for example a user or a user group).
+
+Optional:
+
+- `order` (Number) The position of this approver in the approval sequence.
+- `require_all` (Boolean) Whether every member of an approving group must approve.
+- `resource_id` (String) The ID of the approving user or user group. Leave unset for approver types that have no ID, such as the requester's manager.
 
 ## Import
 
