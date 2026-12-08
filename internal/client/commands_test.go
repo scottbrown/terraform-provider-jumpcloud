@@ -99,3 +99,71 @@ func TestListCommands(t *testing.T) {
 		t.Errorf("expected 2 commands, got %d", len(cmds))
 	}
 }
+
+func TestGetCommand_Templated(t *testing.T) {
+	c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{
+			"name": "Install example package",
+			"command": "#!/bin/bash\ncurl -H \"Authorization: Bearer {{package_download_key}}\" https://example.com/pkg",
+			"commandType": "mac",
+			"template": "",
+			"templatingRequired": true
+		}`))
+	}))
+
+	cmd, err := c.GetCommand(context.Background(), "cmd123")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !cmd.TemplatingRequired {
+		t.Error("expected templatingRequired to be true")
+	}
+	if cmd.Template == nil || *cmd.Template != "" {
+		t.Errorf("expected template to be an empty string, got %v", cmd.Template)
+	}
+	want := "#!/bin/bash\ncurl -H \"Authorization: Bearer {{package_download_key}}\" https://example.com/pkg"
+	if cmd.Command != want {
+		t.Errorf("expected command %q, got %q", want, cmd.Command)
+	}
+}
+
+func TestUpdateCommand_SendsTemplatingFields(t *testing.T) {
+	const script = "curl -H \"Authorization: Bearer {{key}}\" https://example.com/a?b=1&c=2 > /tmp/out"
+	empty := ""
+	tests := map[string]struct {
+		cmd          Command
+		wantRequired bool
+		wantTemplate any
+	}{
+		"false is sent":          {cmd: Command{Command: script}, wantRequired: false, wantTemplate: nil},
+		"true is sent":           {cmd: Command{Command: script, TemplatingRequired: true}, wantRequired: true, wantTemplate: nil},
+		"empty template is sent": {cmd: Command{Command: script, Template: &empty}, wantRequired: false, wantTemplate: ""},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			var got map[string]any
+			c := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != "PUT" || r.URL.Path != "/commands/cmd123" {
+					t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+				}
+				_ = json.NewDecoder(r.Body).Decode(&got)
+				_ = json.NewEncoder(w).Encode(got)
+			}))
+
+			if _, err := c.UpdateCommand(context.Background(), "cmd123", &tc.cmd); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			required, ok := got["templatingRequired"]
+			if !ok || required != tc.wantRequired {
+				t.Errorf("expected templatingRequired %v in the body, got %v (present=%v)", tc.wantRequired, required, ok)
+			}
+			template, ok := got["template"]
+			if ok != (tc.wantTemplate != nil) || template != tc.wantTemplate {
+				t.Errorf("expected template %v, got %v (present=%v)", tc.wantTemplate, template, ok)
+			}
+			if got["command"] != script {
+				t.Errorf("script changed in transit: got %q", got["command"])
+			}
+		})
+	}
+}

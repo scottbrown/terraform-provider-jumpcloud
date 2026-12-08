@@ -87,8 +87,8 @@ var dataSourceCases = []dataSourceCase{
 	{
 		name: "command", newDS: NewCommandDataSource, typeName: "jumpcloud_command",
 		collection: "/commands",
-		seed:       fakejc.Item{"name": "uptime", "command": "uptime\n", "commandType": "linux", "user": "root", "shell": "bash"},
-		want:       map[string]string{"name": "uptime", "command_type": "linux"},
+		seed:       fakejc.Item{"name": "uptime", "command": "uptime\n", "commandType": "linux", "user": "root", "shell": "bash", "template": "", "templatingRequired": true},
+		want:       map[string]string{"name": "uptime", "command_type": "linux", "template": ""},
 	},
 	{
 		name: "policy", newDS: NewPolicyDataSource, typeName: "jumpcloud_policy",

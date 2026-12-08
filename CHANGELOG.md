@@ -1,3 +1,10 @@
+## 0.3.0 (Unreleased)
+
+ENHANCEMENTS:
+
+* resource/jumpcloud_command: Add `templating_required` and `template`, so that a command whose script uses `{{name}}` placeholders can be managed. `templating_required` is sent on every create and update, and both attributes keep the value JumpCloud holds when they are left out of the configuration. ([#69](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/69))
+* data-source/jumpcloud_command: Add `templating_required` and `template`. ([#69](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/69))
+
 ## 0.2.0 (December 8, 2026)
 
 BREAKING CHANGES:

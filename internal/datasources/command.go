@@ -27,6 +27,9 @@ type CommandDataSourceModel struct {
 	Sudo        types.Bool   `tfsdk:"sudo"`
 	Shell       types.String `tfsdk:"shell"`
 	Trigger     types.String `tfsdk:"trigger"`
+
+	TemplatingRequired types.Bool   `tfsdk:"templating_required"`
+	Template           types.String `tfsdk:"template"`
 }
 
 func NewCommandDataSource() datasource.DataSource {
@@ -73,6 +76,14 @@ func (d *CommandDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 				Description: "Trigger type.",
 				Computed:    true,
 			},
+			"templating_required": schema.BoolAttribute{
+				Description: "Whether JumpCloud substitutes `{{name}}` template placeholders in the script when the command runs.",
+				Computed:    true,
+			},
+			"template": schema.StringAttribute{
+				Description: "The `template` field of the command.",
+				Computed:    true,
+			},
 		},
 	}
 }
@@ -107,6 +118,11 @@ func (d *CommandDataSource) Read(ctx context.Context, req datasource.ReadRequest
 	config.CommandType = types.StringValue(cmd.CommandType)
 	config.User = types.StringValue(cmd.User)
 	config.Sudo = types.BoolValue(cmd.Sudo)
+	config.TemplatingRequired = types.BoolValue(cmd.TemplatingRequired)
+	config.Template = types.StringValue("")
+	if cmd.Template != nil {
+		config.Template = types.StringValue(*cmd.Template)
+	}
 	if cmd.Shell != "" {
 		config.Shell = types.StringValue(cmd.Shell)
 	}
