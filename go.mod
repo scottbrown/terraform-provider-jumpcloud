@@ -1,6 +1,6 @@
 module github.com/scottbrown/terraform-provider-jumpcloud
 
-go 1.25.8
+go 1.27.5
 
 require (
 	github.com/hashicorp/terraform-plugin-framework v1.19.0
