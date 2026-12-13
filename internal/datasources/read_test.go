@@ -38,6 +38,14 @@ var dataSourceCases = []dataSourceCase{
 			"email": "eng@example.com", "member_query": `{"queryType":"Filter","filters":["department:$eq:Engineering"]}`},
 	},
 	{
+		name: "user", newDS: NewUserDataSource, typeName: "jumpcloud_user",
+		collection: "/systemusers", nameAttr: "username",
+		seed: fakejc.Item{"username": "jdoe", "email": "jdoe@example.com", "firstname": "Jane", "department": "IT",
+			"state": "ACTIVATED", "created": "2026-12-01T00:00:00Z"},
+		want: map[string]string{"username": "jdoe", "email": "jdoe@example.com", "firstname": "Jane", "department": "IT",
+			"lastname": "", "state": "ACTIVATED", "created": "2026-12-01T00:00:00Z"},
+	},
+	{
 		name: "system group", newDS: NewSystemGroupDataSource, typeName: "jumpcloud_system_group",
 		collection: "/systemgroups", nameAttr: "name",
 		seed: fakejc.Item{"name": "servers", "description": "Linux servers", "membershipMethod": "DYNAMIC_AUTOMATED",
