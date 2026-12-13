@@ -104,6 +104,7 @@ func (p *JumpCloudProvider) Configure(ctx context.Context, req provider.Configur
 
 func (p *JumpCloudProvider) Resources(ctx context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
+		resources.NewUserResource,
 		resources.NewUserGroupResource,
 		resources.NewUserGroupMembershipResource,
 		resources.NewApprovalFlowResource,
@@ -134,6 +135,7 @@ func (p *JumpCloudProvider) Resources(ctx context.Context) []func() resource.Res
 
 func (p *JumpCloudProvider) DataSources(ctx context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
+		datasources.NewUserDataSource,
 		datasources.NewUserGroupDataSource,
 		datasources.NewApprovalFlowDataSource,
 		datasources.NewCommandDataSource,

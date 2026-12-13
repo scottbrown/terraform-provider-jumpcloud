@@ -39,6 +39,11 @@ type collection struct {
 	decodeItem func(body Item) Item
 	encodeItem func(item Item) any
 	encodeList func(items []Item) any
+	// mergeOnPut makes PUT update only the fields it is sent, as the v1
+	// systemusers endpoint does, instead of replacing the item.
+	mergeOnPut bool
+	// onCreate, when set, fills in fields the API assigns on create.
+	onCreate func(item Item, nextID int)
 }
 
 type failure struct {
@@ -177,6 +182,14 @@ func (s *Server) registerJumpCloudCollections() {
 		},
 		wrapped("/reports/scheduled", "scheduledReport", "scheduledReports"),
 		&collection{
+			path:       "/systemusers",
+			idField:    "_id",
+			mergeOnPut: true,
+			onCreate:   systemUserDefaults,
+			encodeItem: func(item Item) any { return encodeSystemUser(item) },
+			encodeList: func(items []Item) any { return systemUserList(items) },
+		},
+		&collection{
 			path:       "/passwordpolicies",
 			encodeItem: func(item Item) any { return Item{"objectId": item["id"], "policy": item} },
 			encodeList: func(items []Item) any {
@@ -194,6 +207,93 @@ func (s *Server) registerJumpCloudCollections() {
 	sort.Slice(s.collections, func(i, j int) bool {
 		return len(s.collections[i].path) > len(s.collections[j].path)
 	})
+}
+
+// systemUserDefaults fills in the fields JumpCloud assigns to a new user.
+func systemUserDefaults(item Item, n int) {
+	if _, ok := item["unix_uid"]; !ok {
+		item["unix_uid"] = 5000 + n
+	}
+	if _, ok := item["unix_guid"]; !ok {
+		item["unix_guid"] = 5000 + n
+	}
+	for _, field := range []string{"sudo", "passwordless_sudo", "enable_managed_uid", "ldap_binding_user", "samba_service_user",
+		"password_never_expires", "enable_user_portal_multifactor", "disableDeviceMaxLoginAttempts"} {
+		if _, ok := item[field]; !ok {
+			item[field] = false
+		}
+	}
+	if _, ok := item["allow_public_key"]; !ok {
+		item["allow_public_key"] = true
+	}
+	if _, ok := item["state"]; !ok {
+		item["state"] = "ACTIVATED"
+	}
+	item["activated"] = item["state"] == "ACTIVATED"
+	item["suspended"] = item["state"] == "SUSPENDED"
+}
+
+// encodeSystemUser returns the user as the API does: without the password,
+// which the stored item (and so Get) keeps.
+func encodeSystemUser(item Item) Item {
+	out := copyItem(item)
+	delete(out, "password")
+	return out
+}
+
+func systemUserList(items []Item) Item {
+	results := make([]Item, 0, len(items))
+	for _, item := range items {
+		results = append(results, encodeSystemUser(item))
+	}
+	return Item{"totalCount": len(items), "results": results}
+}
+
+// serveSystemUserSearch serves POST /search/systemusers. It supports a
+// "filter" that is a list of field/value objects, all of which must match
+// exactly, and a "searchFilter" whose searchTerm must be part of one of its
+// fields, ignoring case.
+func (s *Server) serveSystemUserSearch(w http.ResponseWriter, r *http.Request, body Item) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed)
+		return
+	}
+	filters, _ := body["filter"].([]any)
+	var matches []Item
+	for _, id := range s.order["/systemusers"] {
+		item := s.items["/systemusers"][id]
+		ok := true
+		for _, f := range filters {
+			conds, _ := f.(Item)
+			for k, v := range conds {
+				if item[k] != v {
+					ok = false
+				}
+			}
+		}
+		if ok && !matchesSearchFilter(item, body["searchFilter"]) {
+			ok = false
+		}
+		if ok {
+			matches = append(matches, item)
+		}
+	}
+	writeJSON(w, http.StatusOK, systemUserList(matches))
+}
+
+func matchesSearchFilter(item Item, v any) bool {
+	sf, ok := v.(Item)
+	if !ok {
+		return true
+	}
+	term := strings.ToLower(str(sf["searchTerm"]))
+	fields, _ := sf["fields"].([]any)
+	for _, f := range fields {
+		if strings.Contains(strings.ToLower(str(item[str(f)])), term) {
+			return true
+		}
+	}
+	return false
 }
 
 // encodeAutomationVariable returns the variable as the API does: the value
@@ -262,6 +362,11 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 
 	if item, ok := s.singletons[path]; ok {
 		s.serveSingleton(w, r, path, item, body)
+		return
+	}
+
+	if path == "/search/systemusers" {
+		s.serveSystemUserSearch(w, r, body)
 		return
 	}
 
@@ -414,6 +519,9 @@ func (s *Server) serveCollection(w http.ResponseWriter, r *http.Request, c *coll
 		if c.decodeItem != nil {
 			body = c.decodeItem(body)
 		}
+		if c.onCreate != nil {
+			c.onCreate(body, s.nextID+1)
+		}
 		id := s.storeAs(c.path, c.idFieldName(), body)
 		writeJSON(w, http.StatusCreated, c.encode(s.items[c.path][id]))
 	default:
@@ -435,8 +543,10 @@ func (s *Server) serveItem(w http.ResponseWriter, r *http.Request, c *collection
 		if c.decodeItem != nil {
 			body = c.decodeItem(body)
 		}
-		if r.Method == http.MethodPut {
+		if r.Method == http.MethodPut && !c.mergeOnPut {
 			item = Item{}
+		} else {
+			item = copyItem(item)
 		}
 		for k, v := range body {
 			item[k] = v

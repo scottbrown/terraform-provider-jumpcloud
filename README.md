@@ -42,6 +42,7 @@ Explicit provider configuration takes precedence over environment variables.
 
 | Resource                                | Purpose                                                       |
 |-----------------------------------------|---------------------------------------------------------------|
+| `jumpcloud_user`                        | Users                                                         |
 | `jumpcloud_user_group`                  | User groups                                                   |
 | `jumpcloud_user_group_membership`       | Bind a user to a user group                                   |
 | `jumpcloud_system_group`                | Device (system) groups                                        |
@@ -70,13 +71,14 @@ Explicit provider configuration takes precedence over environment variables.
 
 ### Data Sources
 
-`jumpcloud_user_group`, `jumpcloud_system_group`, `jumpcloud_command`, `jumpcloud_automation_variable`, `jumpcloud_policy`, `jumpcloud_policy_template`, `jumpcloud_policy_group`, `jumpcloud_password_policy`, `jumpcloud_software_app`, `jumpcloud_application`, `jumpcloud_authentication_policy`, `jumpcloud_ip_list`, `jumpcloud_role`, `jumpcloud_approval_flow`, `jumpcloud_notification_channel`, `jumpcloud_scheduled_report`.
+`jumpcloud_user`, `jumpcloud_user_group`, `jumpcloud_system_group`, `jumpcloud_command`, `jumpcloud_automation_variable`, `jumpcloud_policy`, `jumpcloud_policy_template`, `jumpcloud_policy_group`, `jumpcloud_password_policy`, `jumpcloud_software_app`, `jumpcloud_application`, `jumpcloud_authentication_policy`, `jumpcloud_ip_list`, `jumpcloud_role`, `jumpcloud_approval_flow`, `jumpcloud_notification_channel`, `jumpcloud_scheduled_report`.
 
 ### Importing
 
 Top-level resources import by JumpCloud ID. Join resources use composite IDs:
 
 ```shell
+terraform import jumpcloud_user.example <user-id>
 terraform import jumpcloud_user_group.example <group-id>
 terraform import jumpcloud_user_group_membership.example <group-id>/<user-id>
 terraform import jumpcloud_system_group_membership.example <group-id>/<system-id>

@@ -486,3 +486,47 @@ func TestClient_ReturnsAPIErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestSystemUsers_RoundTrip(t *testing.T) {
+	ctx := context.Background()
+	fake := fakejc.New(t)
+	c := fake.Client()
+
+	dept := "IT"
+	created, err := c.CreateSystemUser(ctx, &client.SystemUser{Username: "jdoe", Email: "jdoe@example.com", Department: &dept, Password: "s3cret"})
+	requireNoError(t, "create", err)
+	if created.ID == "" {
+		t.Fatal("expected an ID from _id")
+	}
+	if created.Password != "" {
+		t.Error("expected the API not to return the password")
+	}
+	if got := fake.Get("/systemusers", created.ID); got["password"] != "s3cret" {
+		t.Errorf("expected the password to reach the API, got %v", got["password"])
+	}
+
+	// PUT changes only the fields it is sent.
+	title := "Analyst"
+	_, err = c.UpdateSystemUser(ctx, created.ID, &client.SystemUser{Username: "jdoe", Email: "jdoe@example.com", JobTitle: &title})
+	requireNoError(t, "update", err)
+	got, err := c.GetSystemUser(ctx, created.ID)
+	requireNoError(t, "get", err)
+	if got.Department == nil || *got.Department != "IT" || got.JobTitle == nil || *got.JobTitle != "Analyst" {
+		t.Errorf("expected department kept and job title set, got %v and %v", got.Department, got.JobTitle)
+	}
+
+	byEmail, err := c.GetSystemUserByEmail(ctx, "JDOE@example.com")
+	requireNoError(t, "get by email", err)
+	if byEmail.ID != created.ID {
+		t.Errorf("expected %q by email, got %q", created.ID, byEmail.ID)
+	}
+	listed, err := c.ListSystemUsers(ctx, &client.PaginationParams{Limit: 10})
+	requireNoError(t, "list", err)
+	if len(listed) != 1 {
+		t.Errorf("expected 1 user, got %d", len(listed))
+	}
+
+	requireNoError(t, "delete", c.DeleteSystemUser(ctx, created.ID))
+	_, err = c.GetSystemUser(ctx, created.ID)
+	requireNotFound(t, "get after delete", err)
+}
