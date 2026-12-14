@@ -51,6 +51,19 @@ func TestApplicationResource_Schema(t *testing.T) {
 	}
 }
 
+// A logo is uploaded in JumpCloud, which assigns its URL. A configuration that
+// leaves the logo out must not plan its removal.
+func TestApplicationResource_Schema_LogoIsComputed(t *testing.T) {
+	r := NewApplicationResource()
+	var resp resource.SchemaResponse
+	r.Schema(context.Background(), resource.SchemaRequest{}, &resp)
+
+	logo := resp.Schema.Attributes["logo"]
+	if !logo.IsOptional() || !logo.IsComputed() {
+		t.Errorf("expected 'logo' to be optional and computed, got optional=%v computed=%v", logo.IsOptional(), logo.IsComputed())
+	}
+}
+
 func TestApplicationResource_ModelToAPI_Minimal(t *testing.T) {
 	r := &ApplicationResource{}
 	ctx := context.Background()

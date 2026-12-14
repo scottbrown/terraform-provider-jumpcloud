@@ -46,14 +46,23 @@ func (p *Policy) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// policyTemplateRef is the form the API takes a policy's template in: an
+// object holding the template ID. A bare string is refused on create with
+// "Parameter (body) failed schema validation: must be object".
+type policyTemplateRef struct {
+	ID string `json:"id"`
+}
+
 func (p Policy) MarshalJSON() ([]byte, error) {
 	type Alias Policy
 	aux := &struct {
 		Alias
-		Template string `json:"template,omitempty"`
+		Template *policyTemplateRef `json:"template,omitempty"`
 	}{
-		Alias:    (Alias)(p),
-		Template: p.TemplateID,
+		Alias: (Alias)(p),
+	}
+	if p.TemplateID != "" {
+		aux.Template = &policyTemplateRef{ID: p.TemplateID}
 	}
 	return json.Marshal(aux)
 }

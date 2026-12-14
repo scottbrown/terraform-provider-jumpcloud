@@ -53,8 +53,13 @@ func TestCreatePolicy(t *testing.T) {
 	if policy.ID != "new-pol" {
 		t.Errorf("expected id 'new-pol', got %q", policy.ID)
 	}
-	if gotBody["template"] != "tmpl1" {
-		t.Errorf("expected template 'tmpl1' in request body, got %v", gotBody["template"])
+	// The API refuses a bare string with "must be object".
+	template, ok := gotBody["template"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected template to be an object in request body, got %T: %v", gotBody["template"], gotBody["template"])
+	}
+	if template["id"] != "tmpl1" {
+		t.Errorf("expected template id 'tmpl1' in request body, got %v", template["id"])
 	}
 }
 
@@ -109,8 +114,26 @@ func TestPolicy_MarshalJSON(t *testing.T) {
 	if result["name"] != "Test" {
 		t.Errorf("expected name 'Test', got %v", result["name"])
 	}
-	if result["template"] != "tmpl-abc" {
-		t.Errorf("expected template 'tmpl-abc', got %v", result["template"])
+	template, ok := result["template"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected template to be an object, got %T: %v", result["template"], result["template"])
+	}
+	if template["id"] != "tmpl-abc" {
+		t.Errorf("expected template id 'tmpl-abc', got %v", template["id"])
+	}
+}
+
+func TestPolicyMarshalJSON_NoTemplate(t *testing.T) {
+	data, err := json.Marshal(&Policy{Name: "Test"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	var result map[string]any
+	if err := json.Unmarshal(data, &result); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if _, ok := result["template"]; ok {
+		t.Errorf("expected no template key without a template ID, got %v", result["template"])
 	}
 }
 

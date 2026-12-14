@@ -59,7 +59,7 @@ resource "jumpcloud_application" "wiki" {
 ### Optional
 
 - `display_label` (String) Display label shown in the user portal.
-- `logo` (Attributes) Application logo configuration. (see [below for nested schema](#nestedatt--logo))
+- `logo` (Attributes) Application logo. JumpCloud assigns the URL when a logo is uploaded, so when this is left out the provider shows the logo JumpCloud holds and does not plan a change to it. (see [below for nested schema](#nestedatt--logo))
 - `provision` (Attributes) Provisioning/SCIM settings. (see [below for nested schema](#nestedatt--provision))
 - `sso` (Attributes) SSO settings (SAML/OIDC configuration). (see [below for nested schema](#nestedatt--sso))
 - `sso_url` (String) SSO URL for the application.
