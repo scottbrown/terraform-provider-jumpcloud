@@ -5,6 +5,11 @@ FEATURES:
 * **New Resource:** `jumpcloud_user` — a JumpCloud user (v1 system user), with identity, organization, contact, access and security settings, custom attributes, addresses and phone numbers. A password is set through the write-only `password_wo` and is sent only on create and when `password_wo_version` changes, so it is never stored in state (Terraform 1.11 or later). Removing an optional string or list from the configuration clears it in JumpCloud; the booleans, `unix_uid`, `unix_guid` and `state` keep the value JumpCloud holds when they are left out. ([#21](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/21))
 * **New Data Source:** `jumpcloud_user`, looked up by `id`, `username` or `email`. The username and email match ignores case. ([#21](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/21))
 
+BUG FIXES:
+
+* resource/jumpcloud_policy: Creating a policy no longer fails with `Parameter (body) failed schema validation: must be object`. The provider sent the template as a string; JumpCloud takes an object holding the template ID.
+* resource/jumpcloud_application: A logo set in JumpCloud no longer plans an update when the configuration has no `logo` block. JumpCloud assigns the logo URL on upload, so `logo` now shows the value JumpCloud holds when it is left out.
+
 ## 0.4.1 (December 8, 2026)
 
 NOTES:
