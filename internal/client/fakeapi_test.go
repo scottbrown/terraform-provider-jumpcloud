@@ -530,3 +530,36 @@ func TestSystemUsers_RoundTrip(t *testing.T) {
 	_, err = c.GetSystemUser(ctx, created.ID)
 	requireNotFound(t, "get after delete", err)
 }
+
+func TestUserAndUserGroupAssociations_RoundTrip(t *testing.T) {
+	ctx := context.Background()
+	fake := fakejc.New(t)
+	c := fake.Client()
+
+	requireNoError(t, "add group association", c.AddUserGroupAssociation(ctx, "ug-1", &client.GraphAssociation{ID: "ldap-1", Type: "ldap_server"}))
+	requireNoError(t, "add user association", c.AddUserAssociation(ctx, "u-1", &client.GraphAssociation{
+		ID: "sys-1", Type: "system", Sudo: &client.AssociationSudo{Enabled: true, WithoutPassword: true},
+	}))
+
+	groupAssocs, err := c.GetUserGroupAssociations(ctx, "ug-1", "ldap_server")
+	requireNoError(t, "get group associations", err)
+	if len(groupAssocs) != 1 || groupAssocs[0].ID != "ldap-1" || groupAssocs[0].Type != "ldap_server" {
+		t.Errorf("unexpected group associations: %+v", groupAssocs)
+	}
+	none, err := c.GetUserGroupAssociations(ctx, "ug-1", "system")
+	requireNoError(t, "get group associations of another type", err)
+	if len(none) != 0 {
+		t.Errorf("expected no system associations, got %+v", none)
+	}
+
+	userAssocs, err := c.GetUserAssociations(ctx, "u-1", "system")
+	requireNoError(t, "get user associations", err)
+	if len(userAssocs) != 1 || userAssocs[0].Sudo == nil || !userAssocs[0].Sudo.WithoutPassword {
+		t.Errorf("expected one system association with sudo, got %+v", userAssocs)
+	}
+
+	requireNoError(t, "remove user association", c.RemoveUserAssociation(ctx, "u-1", &client.GraphAssociation{ID: "sys-1", Type: "system"}))
+	if edges := fake.Edges("/users/u-1/associations"); len(edges) != 0 {
+		t.Errorf("expected no edges after remove, got %+v", edges)
+	}
+}

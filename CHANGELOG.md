@@ -1,3 +1,10 @@
+## 0.6.0 (Unreleased)
+
+FEATURES:
+
+* **New Resource:** `jumpcloud_user_group_association` — gives a user group access to a system, system group, Active Directory, Google Workspace or Microsoft 365 directory, LDAP or RADIUS server, application, IdP routing policy or password manager item. ([#23](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/23))
+* **New Resource:** `jumpcloud_user_association` — gives one user the same access directly, without a user group. On a `system` or `system_group` target, the optional `sudo` block sets administrator permissions; changing it replaces the association. ([#25](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/25))
+
 ## 0.5.0 (December 14, 2026)
 
 FEATURES:

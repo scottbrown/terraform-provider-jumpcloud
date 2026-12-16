@@ -29,8 +29,27 @@ type Item = map[string]any
 
 // Edge is an association or membership entry.
 type Edge struct {
-	ID   string `json:"id"`
-	Type string `json:"type"`
+	ID         string         `json:"id"`
+	Type       string         `json:"type"`
+	Attributes map[string]any `json:"attributes,omitempty"`
+}
+
+// graphConnectionParents lists the parents whose ".../associations" GET
+// returns edges as GraphConnections, {"attributes": {...}, "to": {"id",
+// "type"}}, as the JumpCloud v2 API does. The other association endpoints
+// still return bare {"id", "type"} edges, which is what their clients read.
+var graphConnectionParents = []string{"/usergroups/", "/users/"}
+
+func servesGraphConnections(path string) bool {
+	if !strings.HasSuffix(path, "/associations") {
+		return false
+	}
+	for _, prefix := range graphConnectionParents {
+		if strings.HasPrefix(path, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 type collection struct {
@@ -424,9 +443,23 @@ func (s *Server) serveEdges(w http.ResponseWriter, r *http.Request, path string,
 				result = append(result, e)
 			}
 		}
+		if servesGraphConnections(path) {
+			connections := make([]Item, 0, len(result))
+			for _, e := range result {
+				connections = append(connections, Item{
+					"attributes": e.Attributes,
+					"to":         Item{"id": e.ID, "type": e.Type},
+				})
+			}
+			writeJSON(w, http.StatusOK, connections)
+			return
+		}
 		writeJSON(w, http.StatusOK, result)
 	case http.MethodPost:
 		edge := Edge{ID: str(body["id"]), Type: str(body["type"])}
+		if attrs, ok := body["attributes"].(map[string]any); ok {
+			edge.Attributes = attrs
+		}
 		switch body["op"] {
 		case "add":
 			s.edges[path] = append(s.edges[path], edge)

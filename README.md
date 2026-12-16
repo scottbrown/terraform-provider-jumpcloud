@@ -45,6 +45,8 @@ Explicit provider configuration takes precedence over environment variables.
 | `jumpcloud_user`                        | Users                                                         |
 | `jumpcloud_user_group`                  | User groups                                                   |
 | `jumpcloud_user_group_membership`       | Bind a user to a user group                                   |
+| `jumpcloud_user_group_association`      | Give a user group access to a system, system group, directory, LDAP or RADIUS server, application or password manager item |
+| `jumpcloud_user_association`            | Give one user the same access directly, with optional sudo on a system or system group |
 | `jumpcloud_system_group`                | Device (system) groups                                        |
 | `jumpcloud_system_group_membership`     | Bind a system to a system group                               |
 | `jumpcloud_command`                     | Remote commands                                               |
@@ -81,6 +83,8 @@ Top-level resources import by JumpCloud ID. Join resources use composite IDs:
 terraform import jumpcloud_user.example <user-id>
 terraform import jumpcloud_user_group.example <group-id>
 terraform import jumpcloud_user_group_membership.example <group-id>/<user-id>
+terraform import jumpcloud_user_group_association.example <user-group-id>/<target-type>/<target-id>
+terraform import jumpcloud_user_association.example <user-id>/<target-type>/<target-id>
 terraform import jumpcloud_system_group_membership.example <group-id>/<system-id>
 terraform import jumpcloud_policy_group_membership.example <group-id>/<policy-id>
 terraform import jumpcloud_command_association.example <command-id>/<target-type>/<target-id>
