@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 )
 
 type UserGroup struct {
@@ -202,14 +203,16 @@ func (c *Client) GetUserGroupByName(ctx context.Context, name string) (*UserGrou
 	return nil, fmt.Errorf("user group with name %q not found", name)
 }
 
+// GetUserGroupMembers returns every member of the user group. It reads the
+// GraphConnection list page by page.
 func (c *Client) GetUserGroupMembers(ctx context.Context, groupID string) ([]UserGroupMembership, error) {
-	path := fmt.Sprintf("/usergroups/%s/members", groupID)
-	var result []UserGroupMembership
-	err := c.do(ctx, "GET", path, nil, &result)
+	assocs, err := c.listGraphMembers(ctx, "/usergroups/"+url.PathEscape(groupID))
 	if err != nil {
 		return nil, fmt.Errorf("getting user group members: %w", err)
 	}
-	return result, nil
+	return graphEdges(assocs, func(id, typ string) UserGroupMembership {
+		return UserGroupMembership{ID: id, Type: typ}
+	}), nil
 }
 
 func (c *Client) AddUserGroupMember(ctx context.Context, groupID string, member *UserGroupMembership) error {

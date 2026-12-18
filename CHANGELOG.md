@@ -5,6 +5,10 @@ FEATURES:
 * **New Resource:** `jumpcloud_user_group_association` — gives a user group access to a system, system group, Active Directory, Google Workspace or Microsoft 365 directory, LDAP or RADIUS server, application, IdP routing policy or password manager item. ([#23](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/23))
 * **New Resource:** `jumpcloud_user_association` — gives one user the same access directly, without a user group. On a `system` or `system_group` target, the optional `sudo` block sets administrator permissions; changing it replaces the association. ([#25](https://github.com/scottbrown/terraform-provider-jumpcloud/issues/25))
 
+BUG FIXES:
+
+* resource/jumpcloud_command_association, resource/jumpcloud_policy_association, resource/jumpcloud_policy_group_association, resource/jumpcloud_software_app_association, resource/jumpcloud_application_association, resource/jumpcloud_user_group_membership, resource/jumpcloud_system_group_membership, resource/jumpcloud_policy_group_membership: Refresh no longer removes an existing association or membership from state, which made the next plan add it again. The provider now reads the `to` object in each entry that JumpCloud returns, and reads every page of the list, not only the first 10 entries.
+
 ## 0.5.0 (December 14, 2026)
 
 FEATURES:
