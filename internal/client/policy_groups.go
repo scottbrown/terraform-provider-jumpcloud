@@ -6,6 +6,7 @@ package client
 import (
 	"context"
 	"fmt"
+	"net/url"
 )
 
 type PolicyGroup struct {
@@ -90,14 +91,16 @@ func (c *Client) GetPolicyGroupByName(ctx context.Context, name string) (*Policy
 	return nil, fmt.Errorf("policy group with name %q not found", name)
 }
 
+// GetPolicyGroupMembers returns every member of the policy group. It reads the
+// GraphConnection list page by page.
 func (c *Client) GetPolicyGroupMembers(ctx context.Context, groupID string) ([]PolicyGroupMembership, error) {
-	path := fmt.Sprintf("/policygroups/%s/members", groupID)
-	var result []PolicyGroupMembership
-	err := c.do(ctx, "GET", path, nil, &result)
+	assocs, err := c.listGraphMembers(ctx, "/policygroups/"+url.PathEscape(groupID))
 	if err != nil {
 		return nil, fmt.Errorf("getting policy group members: %w", err)
 	}
-	return result, nil
+	return graphEdges(assocs, func(id, typ string) PolicyGroupMembership {
+		return PolicyGroupMembership{ID: id, Type: typ}
+	}), nil
 }
 
 func (c *Client) AddPolicyGroupMember(ctx context.Context, groupID string, member *PolicyGroupMembership) error {
@@ -128,14 +131,16 @@ func (c *Client) RemovePolicyGroupMember(ctx context.Context, groupID, memberID 
 	return nil
 }
 
+// GetPolicyGroupAssociations returns every association of the policy group with
+// targets of targetType. It reads the GraphConnection list page by page.
 func (c *Client) GetPolicyGroupAssociations(ctx context.Context, groupID, targetType string) ([]PolicyGroupAssociation, error) {
-	path := fmt.Sprintf("/policygroups/%s/associations?targets=%s", groupID, targetType)
-	var result []PolicyGroupAssociation
-	err := c.do(ctx, "GET", path, nil, &result)
+	assocs, err := c.listGraphAssociations(ctx, "/policygroups/"+url.PathEscape(groupID), targetType)
 	if err != nil {
 		return nil, fmt.Errorf("getting policy group associations: %w", err)
 	}
-	return result, nil
+	return graphEdges(assocs, func(id, typ string) PolicyGroupAssociation {
+		return PolicyGroupAssociation{ID: id, Type: typ}
+	}), nil
 }
 
 func (c *Client) AddPolicyGroupAssociation(ctx context.Context, groupID string, assoc *PolicyGroupAssociation) error {

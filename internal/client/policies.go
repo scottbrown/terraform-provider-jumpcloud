@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 )
 
 type Policy struct {
@@ -124,14 +125,16 @@ func (c *Client) ListPolicies(ctx context.Context, params *PaginationParams) ([]
 	return result, nil
 }
 
+// GetPolicyAssociations returns every association of the policy with
+// targets of targetType. It reads the GraphConnection list page by page.
 func (c *Client) GetPolicyAssociations(ctx context.Context, policyID, targetType string) ([]PolicyAssociation, error) {
-	path := fmt.Sprintf("/policies/%s/associations?targets=%s", policyID, targetType)
-	var result []PolicyAssociation
-	err := c.do(ctx, "GET", path, nil, &result)
+	assocs, err := c.listGraphAssociations(ctx, "/policies/"+url.PathEscape(policyID), targetType)
 	if err != nil {
 		return nil, fmt.Errorf("getting policy associations: %w", err)
 	}
-	return result, nil
+	return graphEdges(assocs, func(id, typ string) PolicyAssociation {
+		return PolicyAssociation{ID: id, Type: typ}
+	}), nil
 }
 
 func (c *Client) AddPolicyAssociation(ctx context.Context, policyID string, assoc *PolicyAssociation) error {

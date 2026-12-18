@@ -6,7 +6,9 @@
 // The fake stores whatever JSON the client sends, assigns IDs on create, and
 // returns items in the envelope each JumpCloud endpoint uses. Association and
 // membership endpoints (".../associations" and ".../members") keep a list of
-// {id, type} edges per parent.
+// {id, type} edges per parent and list them as GraphConnections, {"attributes":
+// {...}, "to": {"id", "type"}}, 10 to a page unless a limit is sent, as
+// JumpCloud does.
 package fakejc
 
 import (
@@ -15,6 +17,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,9 +32,14 @@ type Item = map[string]any
 
 // Edge is an association or membership entry.
 type Edge struct {
-	ID   string `json:"id"`
-	Type string `json:"type"`
+	ID         string         `json:"id"`
+	Type       string         `json:"type"`
+	Attributes map[string]any `json:"attributes,omitempty"`
 }
+
+// defaultEdgePageSize is the number of edges an ".../associations" or
+// ".../members" GET returns when it is sent no limit, as in JumpCloud.
+const defaultEdgePageSize = 10
 
 type collection struct {
 	path       string
@@ -121,6 +129,14 @@ func (s *Server) Edges(path string) []Edge {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]Edge(nil), s.edges[path]...)
+}
+
+// AddEdge stores an association or membership edge at path, simulating one
+// made outside Terraform.
+func (s *Server) AddEdge(path string, edge Edge) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.edges[path] = append(s.edges[path], edge)
 }
 
 // SetSingleton stores the object served at a singleton path such as
@@ -424,9 +440,24 @@ func (s *Server) serveEdges(w http.ResponseWriter, r *http.Request, path string,
 				result = append(result, e)
 			}
 		}
-		writeJSON(w, http.StatusOK, result)
+		page, ok := edgePage(result, r.URL.Query())
+		if !ok {
+			writeError(w, http.StatusBadRequest)
+			return
+		}
+		connections := make([]Item, 0, len(page))
+		for _, e := range page {
+			connections = append(connections, Item{
+				"attributes": e.Attributes,
+				"to":         Item{"id": e.ID, "type": e.Type},
+			})
+		}
+		writeJSON(w, http.StatusOK, connections)
 	case http.MethodPost:
 		edge := Edge{ID: str(body["id"]), Type: str(body["type"])}
+		if attrs, ok := body["attributes"].(map[string]any); ok {
+			edge.Attributes = attrs
+		}
 		switch body["op"] {
 		case "add":
 			s.edges[path] = append(s.edges[path], edge)
@@ -446,6 +477,30 @@ func (s *Server) serveEdges(w http.ResponseWriter, r *http.Request, path string,
 	default:
 		writeError(w, http.StatusMethodNotAllowed)
 	}
+}
+
+// edgePage returns the edges that the limit and skip parameters select. As in
+// JumpCloud, limit defaults to 10 and may not exceed 100.
+func edgePage(edges []Edge, q url.Values) ([]Edge, bool) {
+	limit, skip := defaultEdgePageSize, 0
+	if v := q.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 || n > 100 {
+			return nil, false
+		}
+		limit = n
+	}
+	if v := q.Get("skip"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			return nil, false
+		}
+		skip = n
+	}
+	if skip >= len(edges) {
+		return []Edge{}, true
+	}
+	return edges[skip:min(skip+limit, len(edges))], true
 }
 
 // serveVariableAssociations serves the associations of an automation

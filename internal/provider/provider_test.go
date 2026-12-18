@@ -75,7 +75,7 @@ func TestProvider_Resources(t *testing.T) {
 	}
 	res := p.Resources(t.Context())
 
-	expectedCount := 26
+	expectedCount := 28
 	if len(res) != expectedCount {
 		t.Errorf("expected %d resources, got %d", expectedCount, len(res))
 	}

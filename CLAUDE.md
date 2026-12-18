@@ -56,7 +56,7 @@ Each resource follows the same structure:
 
 ### Association Resources
 
-`*_association` resources are join-table resources that bind a parent (command, policy, policy group, software app, application) to a target via the JumpCloud associations API (`/v2/{type}/{id}/associations`). Their IDs are composite: `<parent-id>/<target-type>/<target-id>`.
+`*_association` resources are join-table resources that bind a parent (command, policy, policy group, software app, application, user, user group) to a target via the JumpCloud associations API (`/v2/{type}/{id}/associations`). Their IDs are composite: `<parent-id>/<target-type>/<target-id>`.
 
 ### Provider Config Resolution
 

@@ -107,6 +107,8 @@ func (p *JumpCloudProvider) Resources(ctx context.Context) []func() resource.Res
 		resources.NewUserResource,
 		resources.NewUserGroupResource,
 		resources.NewUserGroupMembershipResource,
+		resources.NewUserGroupAssociationResource,
+		resources.NewUserAssociationResource,
 		resources.NewApprovalFlowResource,
 		resources.NewApprovalFlowSettingsResource,
 		resources.NewCommandResource,

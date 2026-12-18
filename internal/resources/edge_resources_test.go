@@ -195,3 +195,39 @@ func TestPolicyGroupMembershipResource_Lifecycle(t *testing.T) {
 		wantID:    "pg-1/pol-1",
 	})
 }
+
+func TestUserGroupAssociationResource_Lifecycle(t *testing.T) {
+	for _, targetType := range userGraphTargetTypes {
+		t.Run(targetType, func(t *testing.T) {
+			testEdgeResource(t, edgeCase[UserGroupAssociationResourceModel]{
+				resource: NewUserGroupAssociationResource(),
+				model: UserGroupAssociationResourceModel{
+					UserGroupID: types.StringValue("ug-1"),
+					TargetType:  types.StringValue(targetType),
+					TargetID:    types.StringValue("target-1"),
+				},
+				edgesPath: "/usergroups/ug-1/associations",
+				importID:  "ug-1/" + targetType + "/target-1",
+				wantID:    "ug-1/" + targetType + "/target-1",
+			})
+		})
+	}
+}
+
+func TestUserAssociationResource_Lifecycle(t *testing.T) {
+	for _, targetType := range userGraphTargetTypes {
+		t.Run(targetType, func(t *testing.T) {
+			testEdgeResource(t, edgeCase[UserAssociationResourceModel]{
+				resource: NewUserAssociationResource(),
+				model: UserAssociationResourceModel{
+					UserID:     types.StringValue("user-1"),
+					TargetType: types.StringValue(targetType),
+					TargetID:   types.StringValue("target-1"),
+				},
+				edgesPath: "/users/user-1/associations",
+				importID:  "user-1/" + targetType + "/target-1",
+				wantID:    "user-1/" + targetType + "/target-1",
+			})
+		})
+	}
+}

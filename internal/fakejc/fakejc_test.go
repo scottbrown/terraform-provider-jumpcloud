@@ -6,6 +6,7 @@ package fakejc
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"testing"
@@ -151,6 +152,10 @@ func TestEdges(t *testing.T) {
 	if len(list(got)) != 1 {
 		t.Errorf("expected targets to filter edges, got %v", got)
 	}
+	to := item(item(list(got)[0])["to"])
+	if to["id"] != "s1" || to["type"] != "system" {
+		t.Errorf("expected a GraphConnection with to {s1, system}, got %v", got)
+	}
 
 	do(t, s, http.MethodPost, path, Item{"op": "remove", "type": "system", "id": "s1"})
 	if edges := s.Edges(path); len(edges) != 1 || edges[0].ID != "g1" {
@@ -162,6 +167,42 @@ func TestEdges(t *testing.T) {
 	}
 	if status, _ := do(t, s, http.MethodDelete, path, nil); status != http.StatusMethodNotAllowed {
 		t.Errorf("expected 405, got %d", status)
+	}
+}
+
+func TestEdgePaging(t *testing.T) {
+	s := New(t)
+	path := "/usergroups/ug-1/members"
+	for i := range 25 {
+		s.AddEdge(path, Edge{ID: fmt.Sprintf("u%02d", i), Type: "user"})
+	}
+
+	ids := func(v any) []string {
+		var out []string
+		for _, e := range list(v) {
+			out = append(out, fmt.Sprint(item(item(e)["to"])["id"]))
+		}
+		return out
+	}
+
+	_, got := do(t, s, http.MethodGet, path, nil)
+	if n := len(list(got)); n != 10 {
+		t.Errorf("expected 10 edges without a limit, got %d", n)
+	}
+	_, got = do(t, s, http.MethodGet, path+"?limit=100&skip=0", nil)
+	if n := len(list(got)); n != 25 {
+		t.Errorf("expected 25 edges with limit=100, got %d", n)
+	}
+	_, got = do(t, s, http.MethodGet, path+"?limit=10&skip=20", nil)
+	if fmt.Sprint(ids(got)) != "[u20 u21 u22 u23 u24]" {
+		t.Errorf("expected the last 5 edges, got %v", ids(got))
+	}
+	_, got = do(t, s, http.MethodGet, path+"?skip=30", nil)
+	if n := len(list(got)); n != 0 {
+		t.Errorf("expected no edges past the end, got %d", n)
+	}
+	if status, _ := do(t, s, http.MethodGet, path+"?limit=101", nil); status != http.StatusBadRequest {
+		t.Errorf("expected 400 for a limit over 100, got %d", status)
 	}
 }
 
