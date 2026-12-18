@@ -145,7 +145,6 @@ func (s *Server) registerJumpCloudCollections() {
 		"/approvalflows",
 		"/authn/policies",
 		"/iplists",
-		"/policies",
 		"/policygroups",
 		"/policytemplates",
 		"/roles",
@@ -158,6 +157,10 @@ func (s *Server) registerJumpCloudCollections() {
 	}
 
 	s.collections = append(s.collections,
+		&collection{
+			path:       "/policies",
+			encodeItem: func(item Item) any { return encodePolicy(item) },
+		},
 		&collection{
 			path:       "/commands",
 			encodeList: func(items []Item) any { return Item{"totalCount": len(items), "results": items} },

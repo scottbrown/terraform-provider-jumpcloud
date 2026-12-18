@@ -62,7 +62,7 @@ func TestPolicyResource_ModelToAPI(t *testing.T) {
 			TemplateID: types.StringValue("tmpl-123"),
 			State:      types.StringValue("active"),
 			Notes:      types.StringValue("Test notes"),
-			Values:     types.StringValue(`[{"configFieldName":"payload","value":"data"}]`),
+			Values:     NewPolicyValuesValue(`[{"configFieldName":"payload","value":"data"}]`),
 		}
 
 		policy := r.modelToAPI(model)
@@ -89,7 +89,7 @@ func TestPolicyResource_ModelToAPI(t *testing.T) {
 			TemplateID: types.StringNull(),
 			State:      types.StringNull(),
 			Notes:      types.StringNull(),
-			Values:     types.StringNull(),
+			Values:     NewPolicyValuesNull(),
 		}
 
 		policy := r.modelToAPI(model)
@@ -220,7 +220,7 @@ func TestPolicyResource_Lifecycle(t *testing.T) {
 		Name:       types.StringValue("Disable USB"),
 		TemplateID: types.StringValue("tmpl-usb"),
 		Notes:      types.StringValue("Blocks USB storage"),
-		Values:     types.StringValue(`[{"configFieldID":"f1","value":true}]`),
+		Values:     NewPolicyValuesValue(`[{"configFieldID":"f1","value":true}]`),
 	})
 	id := h.decode(state).ID.ValueString()
 
@@ -233,7 +233,7 @@ func TestPolicyResource_Lifecycle(t *testing.T) {
 		Name:       types.StringValue("Disable USB storage"),
 		TemplateID: types.StringValue("tmpl-usb"),
 		Notes:      types.StringNull(),
-		Values:     types.StringValue(`[{"configFieldID":"f1","value":false}]`),
+		Values:     NewPolicyValuesValue(`[{"configFieldID":"f1","value":false}]`),
 	})
 
 	if got := h.decode(h.importState(id)).Name.ValueString(); got != "Disable USB storage" {
