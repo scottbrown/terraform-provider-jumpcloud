@@ -24,12 +24,12 @@ type PolicyResource struct {
 }
 
 type PolicyResourceModel struct {
-	ID         types.String `tfsdk:"id"`
-	Name       types.String `tfsdk:"name"`
-	TemplateID types.String `tfsdk:"template_id"`
-	State      types.String `tfsdk:"state"`
-	Notes      types.String `tfsdk:"notes"`
-	Values     types.String `tfsdk:"values"`
+	ID         types.String      `tfsdk:"id"`
+	Name       types.String      `tfsdk:"name"`
+	TemplateID types.String      `tfsdk:"template_id"`
+	State      types.String      `tfsdk:"state"`
+	Notes      types.String      `tfsdk:"notes"`
+	Values     PolicyValuesValue `tfsdk:"values"`
 }
 
 func NewPolicyResource() resource.Resource {
@@ -75,9 +75,13 @@ func (r *PolicyResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 				Optional:    true,
 			},
 			"values": schema.StringAttribute{
-				Description: "JSON-encoded policy values/settings. Structure depends on the policy template.",
-				Optional:    true,
-				Computed:    true,
+				Description: "JSON-encoded policy values/settings. Structure depends on the policy template. " +
+					"JumpCloud rewrites the payload of a custom MDM policy (a base64-encoded XML property list): it stores it on one line " +
+					"and sets the profile's own `PayloadIdentifier`. The provider compares the payload by its settings, so the property list " +
+					"can be kept in any layout, and a change to that `PayloadIdentifier` alone has no effect.",
+				CustomType: PolicyValuesType{},
+				Optional:   true,
+				Computed:   true,
 			},
 		},
 	}
@@ -227,11 +231,11 @@ func (r *PolicyResource) apiToModel(policy *client.Policy, model *PolicyResource
 		var normalized any
 		if err := json.Unmarshal(policy.Values, &normalized); err == nil {
 			compact, _ := json.Marshal(normalized)
-			model.Values = types.StringValue(string(compact))
+			model.Values = NewPolicyValuesValue(string(compact))
 		} else {
-			model.Values = types.StringValue(string(policy.Values))
+			model.Values = NewPolicyValuesValue(string(policy.Values))
 		}
 	} else {
-		model.Values = types.StringNull()
+		model.Values = NewPolicyValuesNull()
 	}
 }

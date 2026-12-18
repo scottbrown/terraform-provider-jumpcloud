@@ -1,3 +1,9 @@
+## 0.5.1 (Unreleased)
+
+BUG FIXES:
+
+* resource/jumpcloud_policy: Applying a custom MDM policy no longer fails with `Provider produced inconsistent result after apply`, and no longer plans a change on every run, when the payload is not in the exact form JumpCloud stores. JumpCloud puts the property list on one line and sets the profile's own `PayloadIdentifier` to `com.jumpcloud.mdm.custom-policy.<PayloadUUID>`. The provider now compares `values` by content: JSON by its values, and a base64-encoded XML property list by its settings, leaving out that `PayloadIdentifier`. State keeps the value from the configuration.
+
 ## 0.5.0 (December 14, 2026)
 
 FEATURES:
