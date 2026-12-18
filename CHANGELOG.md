@@ -1,4 +1,4 @@
-## 0.5.1 (Unreleased)
+## 0.5.1 (December 18, 2026)
 
 BUG FIXES:
 
