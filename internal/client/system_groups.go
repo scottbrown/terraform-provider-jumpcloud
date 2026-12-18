@@ -6,6 +6,7 @@ package client
 import (
 	"context"
 	"fmt"
+	"net/url"
 )
 
 type SystemGroup struct {
@@ -94,14 +95,16 @@ func (c *Client) GetSystemGroupByName(ctx context.Context, name string) (*System
 	return nil, fmt.Errorf("system group with name %q not found", name)
 }
 
+// GetSystemGroupMembers returns every member of the system group. It reads the
+// GraphConnection list page by page.
 func (c *Client) GetSystemGroupMembers(ctx context.Context, groupID string) ([]SystemGroupMembership, error) {
-	path := fmt.Sprintf("/systemgroups/%s/members", groupID)
-	var result []SystemGroupMembership
-	err := c.do(ctx, "GET", path, nil, &result)
+	assocs, err := c.listGraphMembers(ctx, "/systemgroups/"+url.PathEscape(groupID))
 	if err != nil {
 		return nil, fmt.Errorf("getting system group members: %w", err)
 	}
-	return result, nil
+	return graphEdges(assocs, func(id, typ string) SystemGroupMembership {
+		return SystemGroupMembership{ID: id, Type: typ}
+	}), nil
 }
 
 func (c *Client) AddSystemGroupMember(ctx context.Context, groupID string, member *SystemGroupMembership) error {

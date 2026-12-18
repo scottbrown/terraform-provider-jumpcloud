@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"strconv"
 )
 
 // graphAssociationPageSize is the largest page the v2 associations endpoints
@@ -83,15 +84,32 @@ func sudoFromAttributes(attrs map[string]any) *AssociationSudo {
 // parentPath (for example "/usergroups/{id}") with targets of targetType,
 // reading all pages.
 func (c *Client) listGraphAssociations(ctx context.Context, parentPath, targetType string) ([]GraphAssociation, error) {
-	var all []GraphAssociation
+	q := url.Values{}
+	q.Set("targets", targetType)
+	return c.listGraphConnections(ctx, parentPath+"/associations", q)
+}
+
+// listGraphMembers returns every direct member of the group at parentPath
+// (for example "/usergroups/{id}"), reading all pages.
+func (c *Client) listGraphMembers(ctx context.Context, parentPath string) ([]GraphAssociation, error) {
+	return c.listGraphConnections(ctx, parentPath+"/members", url.Values{})
+}
+
+// listGraphConnections reads every page of a v2 graph list endpoint, such as
+// ".../associations" or ".../members", which returns GraphConnections and
+// only 10 of them when no limit is sent. query holds any other parameters.
+func (c *Client) listGraphConnections(ctx context.Context, path string, query url.Values) ([]GraphAssociation, error) {
+	all := []GraphAssociation{}
 	for skip := 0; ; skip += graphAssociationPageSize {
 		q := url.Values{}
-		q.Set("targets", targetType)
-		q.Set("limit", fmt.Sprint(graphAssociationPageSize))
-		q.Set("skip", fmt.Sprint(skip))
+		for k, v := range query {
+			q[k] = v
+		}
+		q.Set("limit", strconv.Itoa(graphAssociationPageSize))
+		q.Set("skip", strconv.Itoa(skip))
 
 		var page []GraphAssociation
-		if err := c.do(ctx, "GET", parentPath+"/associations?"+q.Encode(), nil, &page); err != nil {
+		if err := c.do(ctx, "GET", path+"?"+q.Encode(), nil, &page); err != nil {
 			return nil, err
 		}
 		all = append(all, page...)
@@ -99,6 +117,16 @@ func (c *Client) listGraphAssociations(ctx context.Context, parentPath, targetTy
 			return all, nil
 		}
 	}
+}
+
+// graphEdges converts graph associations to one of the {id, type} edge types
+// the association and membership clients return.
+func graphEdges[T any](assocs []GraphAssociation, edge func(id, typ string) T) []T {
+	result := make([]T, 0, len(assocs))
+	for _, a := range assocs {
+		result = append(result, edge(a.ID, a.Type))
+	}
+	return result
 }
 
 // setGraphAssociation adds or removes a direct association of the object at

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 )
 
 type Application struct {
@@ -193,14 +194,16 @@ func (c *Client) ListApplications(ctx context.Context, params *PaginationParams)
 	return result, nil
 }
 
+// GetApplicationAssociations returns every association of the application with
+// targets of targetType. It reads the GraphConnection list page by page.
 func (c *Client) GetApplicationAssociations(ctx context.Context, appID, targetType string) ([]ApplicationAssociation, error) {
-	path := fmt.Sprintf("/applications/%s/associations?targets=%s", appID, targetType)
-	var result []ApplicationAssociation
-	err := c.do(ctx, "GET", path, nil, &result)
+	assocs, err := c.listGraphAssociations(ctx, "/applications/"+url.PathEscape(appID), targetType)
 	if err != nil {
 		return nil, fmt.Errorf("getting application associations: %w", err)
 	}
-	return result, nil
+	return graphEdges(assocs, func(id, typ string) ApplicationAssociation {
+		return ApplicationAssociation{ID: id, Type: typ}
+	}), nil
 }
 
 func (c *Client) AddApplicationAssociation(ctx context.Context, appID string, assoc *ApplicationAssociation) error {

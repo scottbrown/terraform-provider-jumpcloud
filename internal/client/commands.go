@@ -6,6 +6,7 @@ package client
 import (
 	"context"
 	"fmt"
+	"net/url"
 )
 
 type Command struct {
@@ -106,14 +107,16 @@ func (c *Client) ListCommands(ctx context.Context, params *PaginationParams) ([]
 	return resp.Results, nil
 }
 
+// GetCommandAssociations returns every association of the command with
+// targets of targetType. It reads the GraphConnection list page by page.
 func (c *Client) GetCommandAssociations(ctx context.Context, commandID, targetType string) ([]CommandAssociation, error) {
-	path := fmt.Sprintf("/commands/%s/associations?targets=%s", commandID, targetType)
-	var result []CommandAssociation
-	err := c.do(ctx, "GET", path, nil, &result)
+	assocs, err := c.listGraphAssociations(ctx, "/commands/"+url.PathEscape(commandID), targetType)
 	if err != nil {
 		return nil, fmt.Errorf("getting command associations: %w", err)
 	}
-	return result, nil
+	return graphEdges(assocs, func(id, typ string) CommandAssociation {
+		return CommandAssociation{ID: id, Type: typ}
+	}), nil
 }
 
 func (c *Client) AddCommandAssociation(ctx context.Context, commandID string, assoc *CommandAssociation) error {

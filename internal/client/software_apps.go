@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 )
 
 type SoftwareApp struct {
@@ -86,14 +87,16 @@ func (c *Client) GetSoftwareAppByName(ctx context.Context, name string) (*Softwa
 	return nil, fmt.Errorf("software app with name %q not found", name)
 }
 
+// GetSoftwareAppAssociations returns every association of the software app with
+// targets of targetType. It reads the GraphConnection list page by page.
 func (c *Client) GetSoftwareAppAssociations(ctx context.Context, appID, targetType string) ([]SoftwareAppAssociation, error) {
-	path := fmt.Sprintf("/softwareapps/%s/associations?targets=%s", appID, targetType)
-	var result []SoftwareAppAssociation
-	err := c.do(ctx, "GET", path, nil, &result)
+	assocs, err := c.listGraphAssociations(ctx, "/softwareapps/"+url.PathEscape(appID), targetType)
 	if err != nil {
 		return nil, fmt.Errorf("getting software app associations: %w", err)
 	}
-	return result, nil
+	return graphEdges(assocs, func(id, typ string) SoftwareAppAssociation {
+		return SoftwareAppAssociation{ID: id, Type: typ}
+	}), nil
 }
 
 func (c *Client) AddSoftwareAppAssociation(ctx context.Context, appID string, assoc *SoftwareAppAssociation) error {

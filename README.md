@@ -124,7 +124,7 @@ provider_installation {
 
 ### Unit tests
 
-`make test` needs no credentials. `internal/fakejc` is an in-memory fake of the JumpCloud API built on `httptest`: it stores what the client sends, assigns IDs, serves each endpoint's response envelope, and keeps association and membership edges. Resource tests drive every resource through create, read, update, import and delete against it, including checking that `Read` drops a resource deleted outside Terraform. Data source tests read by ID and by name. `fakejc.Server.Fail` injects API errors.
+`make test` needs no credentials. `internal/fakejc` is an in-memory fake of the JumpCloud API built on `httptest`: it stores what the client sends, assigns IDs, serves each endpoint's response envelope, and keeps association and membership edges, which it lists as GraphConnections 10 to a page unless a limit is sent, as JumpCloud does. Resource tests drive every resource through create, read, update, import and delete against it, including checking that `Read` drops a resource deleted outside Terraform. Data source tests read by ID and by name. `fakejc.Server.Fail` injects API errors.
 
 ### Acceptance tests
 
