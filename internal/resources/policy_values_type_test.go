@@ -58,12 +58,12 @@ func testPayloadValues(t *testing.T, plist string) string {
 }
 
 func TestPolicyValuesValue_StringSemanticEquals(t *testing.T) {
-	change := func(old, new string) string {
+	change := func(from, to string) string {
 		t.Helper()
-		if !strings.Contains(testPlistStored, old) {
-			t.Fatalf("fixture does not contain %q", old)
+		if !strings.Contains(testPlistStored, from) {
+			t.Fatalf("fixture does not contain %q", from)
 		}
-		return strings.Replace(testPlistStored, old, new, 1)
+		return strings.Replace(testPlistStored, from, to, 1)
 	}
 
 	tests := []struct {
