@@ -9,6 +9,12 @@ BUG FIXES:
 
 * resource/jumpcloud_command_association, resource/jumpcloud_policy_association, resource/jumpcloud_policy_group_association, resource/jumpcloud_software_app_association, resource/jumpcloud_application_association, resource/jumpcloud_user_group_membership, resource/jumpcloud_system_group_membership, resource/jumpcloud_policy_group_membership: Refresh no longer removes an existing association or membership from state, which made the next plan add it again. The provider now reads the `to` object in each entry that JumpCloud returns, and reads every page of the list, not only the first 10 entries.
 
+## 0.5.1 (December 18, 2026)
+
+BUG FIXES:
+
+* resource/jumpcloud_policy: Applying a custom MDM policy no longer fails with `Provider produced inconsistent result after apply`, and no longer plans a change on every run, when the payload is not in the exact form JumpCloud stores. JumpCloud puts the property list on one line and sets the profile's own `PayloadIdentifier` to `com.jumpcloud.mdm.custom-policy.<PayloadUUID>`. The provider now compares `values` by content: JSON by its values, and a base64-encoded XML property list by its settings, leaving out that `PayloadIdentifier`. State keeps the value from the configuration.
+
 ## 0.5.0 (December 14, 2026)
 
 FEATURES:
