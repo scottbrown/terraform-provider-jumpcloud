@@ -36,7 +36,7 @@ resource "jumpcloud_policy" "example" {
 - `notes` (String) Notes or description for the policy.
 - `state` (String) The state of the policy: active or disabled.
 - `template_id` (String) The ID of the policy template to base this policy on.
-- `values` (String) JSON-encoded policy values/settings. Structure depends on the policy template.
+- `values` (String) JSON-encoded policy values/settings. Structure depends on the policy template. JumpCloud rewrites the payload of a custom MDM policy (a base64-encoded XML property list): it stores it on one line and sets the profile's own `PayloadIdentifier`. The provider compares the payload by its settings, so the property list can be kept in any layout, and a change to that `PayloadIdentifier` alone has no effect.
 
 ### Read-Only
 
