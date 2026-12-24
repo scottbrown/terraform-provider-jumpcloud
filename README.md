@@ -136,6 +136,15 @@ make testacc
 
 `docs/` is generated. Edit resource schemas, files under `examples/`, or `templates/`, then run `make generate` and commit the result. CI fails if the generated output is stale.
 
+## GitHub Actions lockfile
+
+Every action used by the workflows is pinned to a commit in `.github/workflows/actions.lock`, and the `verify-lockfile` workflow fails if it is out of date. After adding a workflow or changing a `uses:` line, regenerate it and commit both together:
+
+```sh
+gh extension install github/gh-actions-lock
+gh actions-lock --no-narrow
+```
+
 ## License
 
 [MPL-2.0](./LICENSE)
